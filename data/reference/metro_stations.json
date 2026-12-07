@@ -1,0 +1,394 @@
+[
+ {
+  "osm_id": 1772575475,
+  "name_uz": "Abdulla Qodiriy",
+  "name_ru": "Абдулла Кадыри",
+  "name_en": "Abdulla Qodirii",
+  "lat": 41.320192,
+  "lon": 69.281759
+ },
+ {
+  "osm_id": 1777740153,
+  "name_uz": "Alisher Navoiy",
+  "name_ru": "Алишер Навои",
+  "name_en": "Alisher Navoiy",
+  "lat": 41.318922,
+  "lon": 69.254297
+ },
+ {
+  "osm_id": 9972711745,
+  "name_uz": "Olmos",
+  "name_ru": "Алмас",
+  "name_en": "Almas",
+  "lat": 41.281705,
+  "lon": 69.360334
+ },
+ {
+  "osm_id": 1777845992,
+  "name_uz": "Olmazor",
+  "name_ru": "Алмазар",
+  "name_en": "Almazar",
+  "lat": 41.256672,
+  "lon": 69.196105
+ },
+ {
+  "osm_id": 1777051509,
+  "name_uz": "Amir Temur xiyoboni",
+  "name_ru": "Сквер Амира Тимура",
+  "name_en": "Amir Timur Square",
+  "lat": 41.312674,
+  "lon": 69.283269
+ },
+ {
+  "osm_id": 1579080941,
+  "name_uz": "Oybek",
+  "name_ru": "Айбек",
+  "name_en": "Aybek",
+  "lat": 41.298013,
+  "lon": 69.27405
+ },
+ {
+  "osm_id": 1775804030,
+  "name_uz": "Bodomzor",
+  "name_ru": "Бадамзар",
+  "name_en": "Badamzar",
+  "lat": 41.33717,
+  "lon": 69.28457
+ },
+ {
+  "osm_id": 1631211328,
+  "name_uz": "Beruniy",
+  "name_ru": "Беруни",
+  "name_en": "Beruniy",
+  "lat": 41.344615,
+  "lon": 69.206205
+ },
+ {
+  "osm_id": 1777037919,
+  "name_uz": "Buyuk Ipak Yoʻli",
+  "name_ru": "Буюк Ипак Йули",
+  "name_en": "Buyuk Ipak Yuli",
+  "lat": 41.326105,
+  "lon": 69.32856
+ },
+ {
+  "osm_id": 10538244112,
+  "name_uz": "Choshtepa",
+  "name_ru": "Чаштепа",
+  "name_en": "Chashtepa",
+  "lat": 41.23825,
+  "lon": 69.196034
+ },
+ {
+  "osm_id": 854338154,
+  "name_uz": "Chilonzor",
+  "name_ru": "Чиланзар",
+  "name_en": "Chilanzar",
+  "lat": 41.274359,
+  "lon": 69.204973
+ },
+ {
+  "osm_id": 10538244120,
+  "name_uz": "Chinor",
+  "name_ru": "Чинара",
+  "name_en": "Chinara",
+  "lat": 41.206696,
+  "lon": 69.218958
+ },
+ {
+  "osm_id": 1577932485,
+  "name_uz": "Chorsu",
+  "name_ru": "Чорсу",
+  "name_en": "Chorsu",
+  "lat": 41.325865,
+  "lon": 69.236815
+ },
+ {
+  "osm_id": 1775892797,
+  "name_uz": "Kosmonavtlar",
+  "name_ru": "Космонавтов",
+  "name_en": "Cosmonauts",
+  "lat": 41.305162,
+  "lon": 69.264721
+ },
+ {
+  "osm_id": 568770460,
+  "name_uz": "Xalqlar doʻstligi",
+  "name_ru": "Дружба Народов",
+  "name_en": "Drujba Narodov",
+  "lat": 41.311899,
+  "lon": 69.243096
+ },
+ {
+  "osm_id": 1777856012,
+  "name_uz": "Do'stlik",
+  "name_ru": "Дустлик",
+  "name_en": "Dustlik",
+  "lat": 41.29364,
+  "lon": 69.322244
+ },
+ {
+  "osm_id": 1539317100,
+  "name_uz": "G'afur G'ulom",
+  "name_ru": "Гафур Гулям",
+  "name_en": "Gafur Gulyam",
+  "lat": 41.327883,
+  "lon": 69.245834
+ },
+ {
+  "osm_id": 1775848270,
+  "name_uz": "Hamid Olimjon",
+  "name_ru": "Хамид Алимджан",
+  "name_en": "Hamid Alimjan",
+  "lat": 41.318164,
+  "lon": 69.295742
+ },
+ {
+  "osm_id": 10637629351,
+  "name_uz": "Xonobod",
+  "name_ru": "Ханабад",
+  "name_en": "Khanabad",
+  "lat": 41.23001,
+  "lon": 69.270435
+ },
+ {
+  "osm_id": 11218653778,
+  "name_uz": "Qipchok",
+  "name_ru": "Кипчак",
+  "name_en": "Kipchak",
+  "lat": 41.205423,
+  "lon": 69.221411
+ },
+ {
+  "osm_id": 10637629352,
+  "name_uz": "Quruvchilar",
+  "name_ru": "Курувчилар",
+  "name_en": "Kuruvchilar",
+  "lat": 41.221637,
+  "lon": 69.260503
+ },
+ {
+  "osm_id": 10537927083,
+  "name_uz": "Qo‘yliq",
+  "name_ru": "Куйлюк",
+  "name_en": "Kuylyuk",
+  "lat": 41.237458,
+  "lon": 69.327
+ },
+ {
+  "osm_id": 1765133546,
+  "name_uz": "Mashinasozlar",
+  "name_ru": "Машиносозлар",
+  "name_en": "Mashinasozlar",
+  "lat": 41.298985,
+  "lon": 69.305128
+ },
+ {
+  "osm_id": 10537931294,
+  "name_uz": "Matonat",
+  "name_ru": "Матонат",
+  "name_en": "Matonat",
+  "lat": 41.244471,
+  "lon": 69.308323
+ },
+ {
+  "osm_id": 1252201486,
+  "name_uz": "Milliy bogʻ",
+  "name_ru": "Миллий Бог",
+  "name_en": "Milliy Bog",
+  "lat": 41.303394,
+  "lon": 69.235666
+ },
+ {
+  "osm_id": 1579080943,
+  "name_uz": "Mingoʻrik",
+  "name_ru": "Минг Урик",
+  "name_en": "Ming Urik",
+  "lat": 41.299661,
+  "lon": 69.27441
+ },
+ {
+  "osm_id": 1772595534,
+  "name_uz": "Minor",
+  "name_ru": "Минор",
+  "name_en": "Minor",
+  "lat": 41.326892,
+  "lon": 69.283416
+ },
+ {
+  "osm_id": 852873027,
+  "name_uz": "Mirzo Ulugʻbek",
+  "name_ru": "Мирзо Улугбек",
+  "name_en": "Mirzo Ulugbek",
+  "lat": 41.282034,
+  "lon": 69.212583
+ },
+ {
+  "osm_id": 1778357473,
+  "name_uz": "Mustaqillik maydoni",
+  "name_ru": "Мустакиллик майдони",
+  "name_en": "Mustaqillik maydoni",
+  "lat": 41.314945,
+  "lon": 69.271065
+ },
+ {
+  "osm_id": 563751850,
+  "name_uz": "Novza",
+  "name_ru": "Новза",
+  "name_en": "Novza",
+  "lat": 41.291872,
+  "lon": 69.223617
+ },
+ {
+  "osm_id": 1777740154,
+  "name_uz": "Paxtakor",
+  "name_ru": "Пахтакор",
+  "name_en": "Pakhtakor",
+  "lat": 41.317791,
+  "lon": 69.255088
+ },
+ {
+  "osm_id": 1777037922,
+  "name_uz": "Pushkin",
+  "name_ru": "Пушкин",
+  "name_en": "Pushkin",
+  "lat": 41.321948,
+  "lon": 69.311102
+ },
+ {
+  "osm_id": 10537931295,
+  "name_uz": "Qiyot",
+  "name_ru": "Киёт",
+  "name_en": "Qiyot",
+  "lat": 41.24448,
+  "lon": 69.299728
+ },
+ {
+  "osm_id": 10537927081,
+  "name_uz": "Rohat",
+  "name_ru": "Рахат",
+  "name_en": "Rakhat",
+  "lat": 41.265291,
+  "lon": 69.364752
+ },
+ {
+  "osm_id": 1633822600,
+  "name_uz": "Shahriston",
+  "name_ru": "Шахристан",
+  "name_en": "Shahristan",
+  "lat": 41.353119,
+  "lon": 69.288107
+ },
+ {
+  "osm_id": 10538303447,
+  "name_uz": "Tolarik",
+  "name_ru": "Таларык",
+  "name_en": "Talaryk",
+  "lat": 41.244514,
+  "lon": 69.284957
+ },
+ {
+  "osm_id": 1582352956,
+  "name_uz": "Toshkent",
+  "name_ru": "Ташкент",
+  "name_en": "Tashkent",
+  "lat": 41.293289,
+  "lon": 69.287721
+ },
+ {
+  "osm_id": 10537927077,
+  "name_uz": "Texnopark",
+  "name_ru": "Технопарк",
+  "name_en": "Technopark",
+  "lat": 41.294628,
+  "lon": 69.323187
+ },
+ {
+  "osm_id": 1770328496,
+  "name_uz": "Tinchlik",
+  "name_ru": "Тинчлик",
+  "name_en": "Tinchlik",
+  "lat": 41.332301,
+  "lon": 69.219116
+ },
+ {
+  "osm_id": 11218653779,
+  "name_uz": "Turon",
+  "name_ru": "Туран",
+  "name_en": "Turan",
+  "lat": 41.210681,
+  "lon": 69.234154
+ },
+ {
+  "osm_id": 7861940928,
+  "name_uz": "Turkiston",
+  "name_ru": "Туркистан",
+  "name_en": "Turkistan",
+  "lat": 41.377522,
+  "lon": 69.296015
+ },
+ {
+  "osm_id": 10537927080,
+  "name_uz": "Tuzel",
+  "name_ru": "Тузель",
+  "name_en": "Tuzel",
+  "lat": 41.292012,
+  "lon": 69.356184
+ },
+ {
+  "osm_id": 1777744035,
+  "name_uz": "Oʻzbekiston",
+  "name_ru": "Узбекистан",
+  "name_en": "Uzbekistan",
+  "lat": 41.311944,
+  "lon": 69.253406
+ },
+ {
+  "osm_id": 10538244113,
+  "name_uz": "O‘zgarish",
+  "name_ru": "Узгариш",
+  "name_en": "Uzgarish",
+  "lat": 41.227336,
+  "lon": 69.203971
+ },
+ {
+  "osm_id": 10537927082,
+  "name_uz": "Yangiobod",
+  "name_ru": "Янгиабад",
+  "name_en": "Yangiabad",
+  "lat": 41.256507,
+  "lon": 69.358724
+ },
+ {
+  "osm_id": 10538244119,
+  "name_uz": "Yangihayot",
+  "name_ru": "Янгихаёт",
+  "name_en": "Yangihayot",
+  "lat": 41.21351,
+  "lon": 69.214015
+ },
+ {
+  "osm_id": 10537927079,
+  "name_uz": "Yashnobod",
+  "name_ru": "Яшнабад",
+  "name_en": "Yashnabad",
+  "lat": 41.297586,
+  "lon": 69.349783
+ },
+ {
+  "osm_id": 1777051512,
+  "name_uz": "Yunus Rajabiy",
+  "name_ru": "Юнyc Раджаби",
+  "name_en": "Yunus Rajabiy",
+  "lat": 41.313887,
+  "lon": 69.283508
+ },
+ {
+  "osm_id": 7053509943,
+  "name_uz": "Yunusobod",
+  "name_ru": "Юнусабад",
+  "name_en": "Yunusabad",
+  "lat": 41.366841,
+  "lon": 69.2923
+ }
+]
