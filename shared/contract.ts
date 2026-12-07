@@ -1,0 +1,250 @@
+/**
+ * HonestPrice API contract v0.1 (DRAFT — pending team approval).
+ *
+ * Single source of truth for the frontend <-> backend API.
+ * Backend <-> ML service contract: ModelFeatures / Prediction at the bottom of this file.
+ * The ML service itself is built by the ML team; the backend only calls it.
+ * Human-readable description: docs/CONTRACT.md
+ *
+ * Only types and plain constant arrays here: this file is imported by both the
+ * React app (Vite) and the NestJS backend, so it must not import anything.
+ */
+
+export const CONTRACT_VERSION = '0.5.0';
+
+/** Market: SALE of residential property in Tashkent. All prices are total sale prices in USD. */
+
+// ───────────────────────── Enumerations ─────────────────────────
+
+/** Квартира / частный дом — required, changes which fields apply. */
+export const PROPERTY_TYPES = ['apartment', 'house'] as const;
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+
+/**
+ * Apartment layout as used on the Tashkent market.
+ * Classic values match OLX.uz "Планировка"; euro_* are extracted from listing text
+ * (кухня-гостиная + N-1 спален; euro_2 = «евродвушка»).
+ */
+export const LAYOUTS = [
+  'studio', // Студия
+  'euro_2', // Евродвушка
+  'euro_3', // Евротрёшка
+  'euro_4', // Евро-четырёхкомнатная
+  'separate', // Раздельная (классическая)
+  'adjacent', // Смежная
+  'adjacent_separate', // Смежно-раздельная
+  'multilevel', // Многоуровневая / дуплекс
+  'malosemeyka', // Малосемейка
+] as const;
+export type Layout = (typeof LAYOUTS)[number];
+
+/** Layouts that fix the number of rooms (backend rejects a mismatch, UI sets rooms automatically). */
+export const LAYOUT_ROOMS: Partial<Record<Layout, number>> = { studio: 1, euro_2: 2, euro_3: 3, euro_4: 4 };
+
+export const BUILDING_TYPES = ['panel', 'brick', 'monolith', 'block', 'other'] as const;
+export type BuildingType = (typeof BUILDING_TYPES)[number];
+
+export const RENOVATIONS = ['needs_repair', 'cosmetic', 'euro', 'designer'] as const;
+export type Renovation = (typeof RENOVATIONS)[number];
+
+export const FURNISHINGS = ['none', 'partial', 'full'] as const;
+export type Furnishing = (typeof FURNISHINGS)[number];
+
+export const BATHROOM_TYPES = ['separate', 'combined'] as const;
+export type BathroomType = (typeof BATHROOM_TYPES)[number];
+
+export const BALCONY_TYPES = ['none', 'balcony', 'loggia'] as const;
+export type BalconyType = (typeof BALCONY_TYPES)[number];
+
+export const CURRENCIES = ['USD', 'UZS'] as const;
+export type Currency = (typeof CURRENCIES)[number];
+
+export const DISTRICT_CODES = [
+  'almazar',
+  'bektemir',
+  'chilanzar',
+  'mirabad',
+  'mirzo_ulugbek',
+  'sergeli',
+  'shaykhantahur',
+  'uchtepa',
+  'yakkasaray',
+  'yangi_tashkent',
+  'yangihayot',
+  'yashnabad',
+  'yunusabad',
+] as const;
+export type DistrictCode = (typeof DISTRICT_CODES)[number];
+
+export type Verdict = 'below_market' | 'fair' | 'above_market';
+
+// ───────────────────────── Shared objects ─────────────────────────
+
+export interface LatLon {
+  lat: number; // WGS84, Tashkent bbox 41.15..41.45
+  lon: number; // WGS84, Tashkent bbox 69.05..69.50
+}
+
+/** Everything the backend can find out about a point. Values are null when unknown. */
+export interface LocationInfo {
+  lat: number;
+  lon: number;
+  address: string | null; // human-readable address (reverse geocoding)
+  district: { code: DistrictCode; name: string } | null; // null = outside Tashkent city
+  nearest_metro: { name: string; distance_m: number } | null;
+  distance_to_center_km: number; // to Amir Temur square
+  /** Data found for the building at this point (OpenStreetMap); used to prefill the form. */
+  building: {
+    year_built: number | null;
+    floors_total: number | null;
+  };
+}
+
+// ───────────────────────── GET /api/v1/geo/lookup?lat=&lon= ─────────────────────────
+
+export type GeoLookupResponse = LocationInfo;
+
+// ───────────────────────── GET /api/v1/options ─────────────────────────
+
+export interface Option<T extends string = string> {
+  value: T;
+  label: string; // Russian label for UI
+}
+
+export interface OptionsResponse {
+  contract_version: string;
+  property_types: Option<PropertyType>[];
+  layouts: Option<Layout>[];
+  layout_rooms: Partial<Record<Layout, number>>;
+  building_types: Option<BuildingType>[];
+  renovations: Option<Renovation>[];
+  furnishings: Option<Furnishing>[];
+  bathroom_types: Option<BathroomType>[];
+  balcony_types: Option<BalconyType>[];
+  currencies: Option<Currency>[];
+  districts: Option<DistrictCode>[];
+}
+
+// ───────────────────────── POST /api/v1/estimate ─────────────────────────
+
+/** What the user fills in. Required fields are marked; everything else is optional (null = "не знаю"). */
+export interface EstimateRequest {
+  location: LatLon; // required — point on the map
+  property_type: PropertyType; // required — квартира / дом
+  rooms: number; // required, 1..10
+  total_area: number; // required, m², 10..500
+  floor?: number | null; // required for apartment (1..60, <= floors_total); ignored for house
+  floors_total: number; // required, 1..60 — этажей в доме
+  layout?: Layout | null; // apartments only; studio/euro_N must match rooms (LAYOUT_ROOMS)
+  land_area?: number | null; // houses only — площадь участка в сотках (1 сотка = 100 м²), 0.5..100
+
+  living_area?: number | null; // m²
+  kitchen_area?: number | null; // m²
+  building_type?: BuildingType | null;
+  year_built?: number | null; // 1900..current year; backend may fill it from OSM
+  is_new_building?: boolean | null;
+  renovation?: Renovation | null;
+  furnishing?: Furnishing | null;
+  bathroom_type?: BathroomType | null;
+  bathrooms_count?: number | null; // 1..5
+  balcony?: BalconyType | null; // apartments only
+  has_parking?: boolean | null;
+  has_elevator?: boolean | null; // apartments only
+
+  /** Optional: the price the user was offered, to check it against the market. */
+  offered_price?: { amount: number; currency: Currency } | null;
+}
+
+export interface Factor {
+  feature: string; // machine name, e.g. "total_area", "dist_metro_m"
+  label: string; // Russian label, e.g. "Общая площадь"
+  value: string; // formatted value, e.g. "65 м²", "Юнусабадский район"
+  impact_usd: number; // signed contribution to the sale price, USD
+}
+
+export interface EstimateResponse {
+  contract_version: string;
+  model_version: string;
+  currency_rate: { usd_uzs: number; date: string; source: 'cbu' | 'fallback' };
+
+  estimate: {
+    price_usd: number; // recommended market sale price, USD (total)
+    price_uzs: number;
+    price_per_m2_usd: number; // price_usd / total_area
+    low_usd: number; // lower bound of the market range
+    high_usd: number; // upper bound of the market range
+  };
+
+  /** Present only if offered_price was sent. */
+  offer_check: {
+    offered_usd: number;
+    diff_usd: number; // offered - estimate
+    diff_percent: number; // (offered - estimate) / estimate * 100
+    verdict: Verdict; // below low_usd → below_market, above high_usd → above_market, else fair
+  } | null;
+
+  /** base_usd + sum(factors.impact_usd) == estimate.price_usd (± rounding). */
+  explanation: {
+    base_usd: number; // average price over the training set
+    factors: Factor[]; // sorted by |impact_usd| desc
+  };
+
+  location: LocationInfo;
+  /** Which fields the backend filled in or corrected itself (for transparency in UI). */
+  derived_fields: string[];
+}
+
+// ───────────────────────── Errors ─────────────────────────
+
+export interface ApiError {
+  statusCode: number;
+  error: string;
+  message: string | string[];
+}
+
+// ───────────────────────── Backend → ML service ─────────────────────────
+// POST {ML_SERVICE_URL}/predict   body: ModelFeatures   response: Prediction
+// GET  {ML_SERVICE_URL}/health    response: { status: 'ok', model_version: string }
+// The ML team implements this service. Description: docs/CONTRACT.md §4.
+
+/** One property, validated and enriched by the backend. null = unknown (model must handle it). */
+export interface ModelFeatures {
+  // object type
+  property_type: PropertyType;
+  // location (computed by backend)
+  lat: number;
+  lon: number;
+  district: DistrictCode;
+  dist_metro_m: number;
+  dist_center_km: number;
+  // size and layout
+  rooms: number;
+  total_area: number;
+  living_area: number | null;
+  kitchen_area: number | null;
+  layout: Layout | null; // always null for houses
+  land_area: number | null; // сотки; always null for apartments
+  // floor / building
+  floor: number | null; // always null for houses
+  floors_total: number;
+  building_type: BuildingType | null;
+  year_built: number | null;
+  is_new_building: boolean | null; // always null for houses
+  has_elevator: boolean | null; // always null for houses
+  has_parking: boolean | null;
+  // condition
+  renovation: Renovation | null;
+  furnishing: Furnishing | null;
+  bathroom_type: BathroomType | null;
+  bathrooms_count: number | null;
+  balcony: BalconyType | null; // always null for houses
+}
+
+export interface Prediction {
+  price_usd: number; // point estimate of the sale price, USD
+  low_usd: number; // lower bound of the market range
+  high_usd: number; // upper bound of the market range
+  base_usd: number; // average over training data; base_usd + sum(contributions) == price_usd
+  contributions: { feature: string; impact_usd: number }[]; // feature = a ModelFeatures field name
+  model_version: string;
+}
