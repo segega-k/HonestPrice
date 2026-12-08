@@ -74,8 +74,10 @@ export class GeoService implements OnModuleInit {
     for (const d of this.districts) {
       const [x0, y0, x1, y1] = d.bbox;
       if (lon < x0 || lon > x1 || lat < y0 || lat > y1) continue;
-      // first ring is the outer one; holes are ignored (Tashkent districts have none that matter)
-      if (d.polygons.some((poly) => pointInRing(lon, lat, poly[0]))) {
+      // GeoJSON polygon: ring 0 is the outer boundary, the rest are holes
+      const inPolygon = (poly: [number, number][][]) =>
+        pointInRing(lon, lat, poly[0]) && !poly.slice(1).some((hole) => pointInRing(lon, lat, hole));
+      if (d.polygons.some(inPolygon)) {
         return { code: d.code, name: LABELS.districts[d.code] };
       }
     }
