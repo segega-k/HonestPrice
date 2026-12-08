@@ -41,13 +41,14 @@ export class EstimateService {
       yearBuilt = location.building.year_built;
       derived.push('year_built');
     }
-    let isNew = req.is_new_building ?? null;
-    if (isNew == null && yearBuilt != null) {
+    const isHouse = req.property_type === 'house';
+    // is_new_building applies to apartments only; houses always send null to the model
+    let isNew = isHouse ? null : (req.is_new_building ?? null);
+    if (!isHouse && isNew == null && yearBuilt != null) {
       isNew = new Date().getFullYear() - yearBuilt <= NEW_BUILDING_MAX_AGE;
       derived.push('is_new_building');
     }
 
-    const isHouse = req.property_type === 'house';
     const features: ModelFeatures = {
       lat: location.lat,
       lon: location.lon,
@@ -65,7 +66,7 @@ export class EstimateService {
       floors_total: req.floors_total,
       building_type: req.building_type ?? null,
       year_built: yearBuilt,
-      is_new_building: isHouse ? null : isNew,
+      is_new_building: isNew,
       renovation: req.renovation ?? null,
       furnishing: req.furnishing ?? null,
       bathroom_type: req.bathroom_type ?? null,
