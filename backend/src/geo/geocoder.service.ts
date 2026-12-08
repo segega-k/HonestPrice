@@ -8,6 +8,7 @@ export interface ReverseGeocodeResult {
 }
 
 const EMPTY: ReverseGeocodeResult = { address: null, year_built: null, floors_total: null };
+const CACHE_LIMIT = 5000; // ~1 MB; oldest entries are evicted first
 
 /**
  * Reverse geocoding via OpenStreetMap Nominatim: address + building tags
@@ -38,7 +39,10 @@ export class GeocoderService {
       this.log.warn(`Reverse geocoding failed: ${e}`);
       return EMPTY;
     });
-    if (result !== EMPTY) this.cache.set(key, result);
+    if (result !== EMPTY) {
+      if (this.cache.size >= CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value!);
+      this.cache.set(key, result);
+    }
     return result;
   }
 
