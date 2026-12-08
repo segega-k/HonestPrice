@@ -11,7 +11,8 @@ import { HealthController } from './health/health.controller';
 import { OptionsController } from './options/options.controller';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '.env.example'] })],
+  // defaults live in code; .env overrides them. .env.example is documentation only.
+  imports: [ConfigModule.forRoot({ isGlobal: true, envFilePath: '.env' })],
   controllers: [HealthController, OptionsController, GeoController, EstimateController],
   providers: [GeoService, GeocoderService, CurrencyService, MlClient, EstimateService],
 })
