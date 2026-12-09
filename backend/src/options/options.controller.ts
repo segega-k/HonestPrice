@@ -1,10 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CONTRACT_VERSION, LAYOUT_ROOMS, type Option, type OptionsResponse } from '../../../shared/contract';
 import { LABELS } from './labels';
 
 const toOptions = <T extends string>(labels: Record<T, string>): Option<T>[] =>
   (Object.entries(labels) as [T, string][]).map(([value, label]) => ({ value, label }));
 
+@ApiTags('options')
 @Controller('options')
 export class OptionsController {
   @Get()

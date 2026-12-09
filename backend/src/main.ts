@@ -1,17 +1,14 @@
 import 'reflect-metadata';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { API_PREFIX, DOCS_PATH, configureApp } from './app.setup';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix('api/v1');
-  app.enableCors({ origin: process.env.CORS_ORIGIN?.split(',') ?? true });
-  app.useGlobalPipes(
-    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
-  );
+  const app = configureApp(await NestFactory.create(AppModule));
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port);
-  Logger.log(`Backend listening on http://localhost:${port}/api/v1`, 'Bootstrap');
+  Logger.log(`Backend listening on http://localhost:${port}/${API_PREFIX}`, 'Bootstrap');
+  Logger.log(`API docs: http://localhost:${port}/${DOCS_PATH}`, 'Bootstrap');
 }
 bootstrap();
