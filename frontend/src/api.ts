@@ -1,31 +1,81 @@
 import type {
   ApiError,
+  DistrictsResponse,
   EstimateRequest,
   EstimateResponse,
   GeoLookupResponse,
+  GeoSearchResponse,
+  MetroStationsResponse,
   OptionsResponse,
 } from '@contract';
 
 const BASE = '/api/v1';
 
+/** HTTP error from the backend. status = 0 means the request never got a response (network). */
+export class ApiRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly messages: string[],
+  ) {
+    super(messages.join('; ') || `Ошибка сервера (${status})`);
+    this.name = 'ApiRequestError';
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(BASE + path, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  });
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...init?.headers },
+    });
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new ApiRequestError(0, []);
+  }
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = body as ApiError | null;
-    const msg = Array.isArray(err?.message) ? err.message.join('; ') : err?.message;
-    throw new Error(msg ?? `Ошибка сервера (${res.status})`);
+    const err = body as Partial<ApiError> | null;
+    const raw = err?.message;
+    const messages = Array.isArray(raw) ? raw.map(String) : raw ? [String(raw)] : [];
+    throw new ApiRequestError(res.status, messages);
   }
   return body as T;
 }
 
+export const isAbort = (e: unknown) => (e as Error | null)?.name === 'AbortError';
+
+/** Friendly Russian message for any error thrown by `api.*`. */
+export function errorMessage(e: unknown): string {
+  if (!(e instanceof ApiRequestError)) return 'Что-то пошло не так. Попробуйте ещё раз.';
+  switch (e.status) {
+    case 0:
+      return 'Нет связи с сервером. Проверьте подключение к интернету и попробуйте ещё раз.';
+    case 400:
+      return e.messages.length ? e.messages.join('. ') : 'Проверьте введённые данные.';
+    case 422:
+      return 'Точка находится за пределами Ташкента. Выберите место в одном из 13 районов города.';
+    case 429:
+      return 'Слишком много запросов. Подождите немного и попробуйте снова.';
+    case 502:
+      return 'Модель вернула некорректный ответ. Попробуйте позже.';
+    case 503:
+      return 'Модель оценки пока недоступна, попробуйте позже.';
+    default:
+      return e.status >= 500
+        ? `Ошибка на сервере (${e.status}). Попробуйте позже.`
+        : e.messages.join('. ') || `Ошибка запроса (${e.status}).`;
+  }
+}
+
 export const api = {
   options: () => request<OptionsResponse>('/options'),
-  lookup: (lat: number, lon: number) =>
-    request<GeoLookupResponse>(`/geo/lookup?lat=${lat}&lon=${lon}`),
+  lookup: (lat: number, lon: number, signal?: AbortSignal) =>
+    request<GeoLookupResponse>(`/geo/lookup?lat=${lat}&lon=${lon}`, { signal }),
+  search: (q: string, signal?: AbortSignal) =>
+    request<GeoSearchResponse>(`/geo/search?q=${encodeURIComponent(q)}`, { signal }),
+  metro: () => request<MetroStationsResponse>('/geo/metro'),
+  districts: () => request<DistrictsResponse>('/geo/districts'),
   estimate: (body: EstimateRequest) =>
     request<EstimateResponse>('/estimate', { method: 'POST', body: JSON.stringify(body) }),
 };
