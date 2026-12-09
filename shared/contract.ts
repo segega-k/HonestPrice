@@ -1,5 +1,5 @@
 /**
- * HonestPrice API contract v0.1 (DRAFT — pending team approval).
+ * HonestPrice API contract (DRAFT — pending team approval). Version: CONTRACT_VERSION below.
  *
  * Single source of truth for the frontend <-> backend API.
  * Backend <-> ML service contract: ModelFeatures / Prediction at the bottom of this file.
@@ -10,7 +10,7 @@
  * React app (Vite) and the NestJS backend, so it must not import anything.
  */
 
-export const CONTRACT_VERSION = '0.5.0';
+export const CONTRACT_VERSION = '0.6.0';
 
 /** Market: SALE of residential property in Tashkent. All prices are total sale prices in USD. */
 
@@ -91,7 +91,7 @@ export interface LocationInfo {
   lon: number;
   address: string | null; // human-readable address (reverse geocoding)
   district: { code: DistrictCode; name: string } | null; // null = outside Tashkent city
-  nearest_metro: { name: string; distance_m: number } | null;
+  nearest_metro: { name: string; distance_m: number; lat: number; lon: number } | null;
   distance_to_center_km: number; // to Amir Temur square
   /** Data found for the building at this point (OpenStreetMap); used to prefill the form. */
   building: {
@@ -103,6 +103,39 @@ export interface LocationInfo {
 // ───────────────────────── GET /api/v1/geo/lookup?lat=&lon= ─────────────────────────
 
 export type GeoLookupResponse = LocationInfo;
+
+// ───────────────────────── GET /api/v1/geo/search?q= ─────────────────────────
+// Address search (forward geocoding) limited to Tashkent. q: 3..200 chars. Max 5 results.
+
+export interface GeoSearchResult {
+  label: string; // human-readable address
+  lat: number;
+  lon: number;
+}
+export type GeoSearchResponse = GeoSearchResult[];
+
+// ───────────────────────── GET /api/v1/geo/metro ─────────────────────────
+// All metro stations, for the map layer.
+
+export interface MetroStation {
+  name: string; // Russian name
+  lat: number;
+  lon: number;
+}
+export type MetroStationsResponse = MetroStation[];
+
+// ───────────────────────── GET /api/v1/geo/districts ─────────────────────────
+// District boundaries as a GeoJSON FeatureCollection (MultiPolygon geometries,
+// properties: { code: DistrictCode, name: string }), for highlighting on the map.
+
+export interface DistrictsResponse {
+  type: 'FeatureCollection';
+  features: {
+    type: 'Feature';
+    properties: { code: DistrictCode; name: string };
+    geometry: { type: 'MultiPolygon'; coordinates: number[][][][] };
+  }[];
+}
 
 // ───────────────────────── GET /api/v1/options ─────────────────────────
 
@@ -132,16 +165,16 @@ export interface EstimateRequest {
   location: LatLon; // required — point on the map
   property_type: PropertyType; // required — квартира / дом
   rooms: number; // required, 1..10
-  total_area: number; // required, m², 10..500
+  total_area: number; // required, m², 10..500; at least 8 m² per room
   floor?: number | null; // required for apartment (1..60, <= floors_total); ignored for house
   floors_total: number; // required, 1..60 — этажей в доме
   layout?: Layout | null; // apartments only; studio/euro_N must match rooms (LAYOUT_ROOMS)
   land_area?: number | null; // houses only — площадь участка в сотках (1 сотка = 100 м²), 0.5..100
 
-  living_area?: number | null; // m²
-  kitchen_area?: number | null; // m²
+  living_area?: number | null; // m², 5..400; living + kitchen <= total_area
+  kitchen_area?: number | null; // m², 2..100
   building_type?: BuildingType | null;
-  year_built?: number | null; // 1900..current year; backend may fill it from OSM
+  year_built?: number | null; // 1900..2030; backend may fill it from OSM
   is_new_building?: boolean | null;
   renovation?: Renovation | null;
   furnishing?: Furnishing | null;
@@ -191,7 +224,7 @@ export interface EstimateResponse {
 
   location: LocationInfo;
   /** Which fields the backend filled in or corrected itself (for transparency in UI). */
-  derived_fields: string[];
+  derived_fields: ('year_built' | 'is_new_building')[];
 }
 
 // ───────────────────────── Errors ─────────────────────────
