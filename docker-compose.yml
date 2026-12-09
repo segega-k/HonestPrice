@@ -1,0 +1,41 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      PORT: 3000
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://host.docker.internal:8000}
+      ML_TIMEOUT_MS: ${ML_TIMEOUT_MS:-5000}
+      REFERENCE_DATA_DIR: /app/data/reference
+      GEOCODER_ENABLED: ${GEOCODER_ENABLED:-true}
+      NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
+      GEOCODER_USER_AGENT: ${GEOCODER_USER_AGENT:-HonestPrice/0.1 (university project)}
+      FALLBACK_USD_UZS: ${FALLBACK_USD_UZS:-12100}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '${BACKEND_PORT:-3000}:3000'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - '${FRONTEND_PORT:-8080}:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
