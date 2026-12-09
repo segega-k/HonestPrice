@@ -35,7 +35,7 @@ export class EstimateService {
     ]);
 
     // ── enrichment: fill gaps from what the backend knows ──
-    const derived: string[] = [];
+    const derived: EstimateResponse['derived_fields'] = [];
     let yearBuilt = req.year_built ?? null;
     if (yearBuilt == null && location.building.year_built != null) {
       yearBuilt = location.building.year_built;

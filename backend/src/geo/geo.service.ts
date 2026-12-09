@@ -2,10 +2,16 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { DistrictCode } from '../../../shared/contract';
+import type {
+  DistrictCode,
+  DistrictsResponse,
+  LocationInfo,
+  MetroStationsResponse,
+} from '../../../shared/contract';
 import { LABELS } from '../options/labels';
 
-interface MetroStation {
+/** Entry of data/reference/metro_stations.json. */
+interface MetroStationRef {
   name_ru: string;
   lat: number;
   lon: number;
@@ -44,8 +50,10 @@ function pointInRing(lon: number, lat: number, ring: [number, number][]): boolea
 @Injectable()
 export class GeoService implements OnModuleInit {
   private readonly log = new Logger(GeoService.name);
-  private metro: MetroStation[] = [];
+  private metro: MetroStationRef[] = [];
   private districts: DistrictShape[] = [];
+  private metroResponse: MetroStationsResponse = [];
+  private districtsResponse: DistrictsResponse = { type: 'FeatureCollection', features: [] };
 
   constructor(private readonly config: ConfigService) {}
 
@@ -67,6 +75,16 @@ export class GeoService implements OnModuleInit {
         ],
       };
     });
+    // responses for the map layers are built once and served as is
+    this.metroResponse = this.metro.map((s) => ({ name: s.name_ru, lat: s.lat, lon: s.lon }));
+    this.districtsResponse = {
+      type: 'FeatureCollection',
+      features: this.districts.map((d) => ({
+        type: 'Feature',
+        properties: { code: d.code, name: LABELS.districts[d.code] },
+        geometry: { type: 'MultiPolygon', coordinates: d.polygons },
+      })),
+    };
     this.log.log(`Loaded ${this.metro.length} metro stations, ${this.districts.length} districts from ${dir}`);
   }
 
@@ -84,13 +102,22 @@ export class GeoService implements OnModuleInit {
     return null;
   }
 
-  nearestMetro(lat: number, lon: number): { name: string; distance_m: number } | null {
-    let best: { name: string; distance_m: number } | null = null;
+  nearestMetro(lat: number, lon: number): LocationInfo['nearest_metro'] {
+    let best: MetroStationRef | null = null;
+    let bestDist = Infinity;
     for (const s of this.metro) {
       const d = haversineM(lat, lon, s.lat, s.lon);
-      if (!best || d < best.distance_m) best = { name: s.name_ru, distance_m: Math.round(d) };
+      if (d < bestDist) [best, bestDist] = [s, d];
     }
-    return best;
+    return best && { name: best.name_ru, distance_m: Math.round(bestDist), lat: best.lat, lon: best.lon };
+  }
+
+  metroStations(): MetroStationsResponse {
+    return this.metroResponse;
+  }
+
+  districtsGeoJson(): DistrictsResponse {
+    return this.districtsResponse;
   }
 
   distanceToCenterKm(lat: number, lon: number): number {
