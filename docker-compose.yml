@@ -41,6 +41,8 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        VITE_YANDEX_MAPS_API_KEY: ${YANDEX_MAPS_API_KEY:-}
     ports:
       - '${FRONTEND_PORT:-8080}:80'
     depends_on:
