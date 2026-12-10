@@ -102,10 +102,10 @@ const MODEL_INFO: Record<ModelId, { name: [string, string]; hint: [string, strin
     ],
   },
   v2: {
-    name: ['v2 · от цены в районе', 'v2 · from the district price'],
+    name: ['v2 · ансамбль с районом', 'v2 · ensemble with district'],
     hint: [
-      'Считает от типичной цены такого жилья в этом районе и поправляет по площади, месту внутри района и состоянию. Ошибка: квартиры ~10,4%, дома ~22,7%.',
-      'Starts from the typical price of such a property in this district and adjusts it for area, location within the district and condition. Error: apartments ~10.4%, houses ~22.7%.',
+      'Среднее модели ML-команды и районной модели (от типичной цены такого жилья в районе). Точнее v1. Ошибка: квартиры ~10,4%, дома ~21,9%.',
+      'The average of the ML team\'s model and a district model (from the typical price of such a property in its district). More accurate than v1. Error: apartments ~10.4%, houses ~21.9%.',
     ],
   },
 };
