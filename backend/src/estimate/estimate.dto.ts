@@ -24,6 +24,7 @@ import {
   DESCRIPTION_MAX_LENGTH,
   FURNISHINGS,
   LAYOUTS,
+  MODEL_IDS,
   PROPERTY_TYPES,
   RENOVATIONS,
   type BalconyType,
@@ -33,6 +34,7 @@ import {
   type EstimateRequest,
   type Furnishing,
   type Layout,
+  type ModelId,
   type PropertyType,
   type Renovation,
 } from '../../../shared/contract';
@@ -110,6 +112,9 @@ export class EstimateRequestDto implements EstimateRequest {
   @IsString()
   @MaxLength(DESCRIPTION_MAX_LENGTH, { message: `Описание не длиннее ${DESCRIPTION_MAX_LENGTH} символов` })
   description?: string | null;
+
+  @ApiPropertyOptional({ ...optional, enum: e(MODEL_IDS), description: 'Модель оценки, по умолчанию v1' })
+  @IsOptional() @IsIn(MODEL_IDS) model?: ModelId | null;
 
   @ApiPropertyOptional({ ...optional, type: OfferedPriceDto, description: 'Предложенная цена для проверки' })
   @IsOptional() @ValidateNested() @Type(() => OfferedPriceDto) offered_price?: OfferedPriceDto | null;

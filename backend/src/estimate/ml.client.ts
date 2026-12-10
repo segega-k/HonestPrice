@@ -1,6 +1,6 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { ModelFeatures, Prediction } from '../../../shared/contract';
+import { DEFAULT_MODEL, MODEL_IDS, type ModelFeatures, type ModelId, type Prediction } from '../../../shared/contract';
 
 export type { ModelFeatures, Prediction };
 
@@ -15,10 +15,10 @@ export class MlClient {
     return this.config.get('ML_SERVICE_URL', 'http://localhost:8000');
   }
 
-  async predict(features: ModelFeatures): Promise<Prediction> {
+  async predict(features: ModelFeatures, model: ModelId = DEFAULT_MODEL): Promise<Prediction> {
     let body: unknown;
     try {
-      const res = await fetch(`${this.url}/predict`, {
+      const res = await fetch(`${this.url}/predict?model=${model}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(features),
@@ -61,6 +61,8 @@ export function validatePrediction(p: unknown): string | null {
   if (price <= 0) return 'price_usd must be positive';
   if (!((o.low_usd as number) <= price && price <= (o.high_usd as number))) return 'expected low_usd <= price_usd <= high_usd';
   if (typeof o.model_version !== 'string') return 'model_version is missing';
+  if (!MODEL_IDS.includes(o.model_id as ModelId)) return 'model_id is missing';
+  if (o.base_scope !== 'market' && o.base_scope !== 'district') return 'base_scope is missing';
   if (!Array.isArray(o.contributions)) return 'contributions is not an array';
   let sum = o.base_usd as number;
   for (const c of o.contributions) {
