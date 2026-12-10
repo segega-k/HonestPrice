@@ -33,6 +33,40 @@ describe('GeoService', () => {
     });
   });
 
+  describe('nearest school / mall', () => {
+    it.each(['school', 'mall'] as const)('returns the closest %s by haversine distance', (kind) => {
+      const lat = 41.2744;
+      const lon = 69.205;
+      const p = kind === 'school' ? geo.nearestSchool(lat, lon) : geo.nearestMall(lat, lon);
+      expect(p).toEqual({ name: expect.any(String), distance_m: expect.any(Number), lat: expect.any(Number), lon: expect.any(Number) });
+      const all = geo.poisOf(kind).map((x) => haversineM(lat, lon, x.lat, x.lon));
+      expect(p!.distance_m).toBe(Math.round(Math.min(...all)));
+    });
+
+    it('returns ~0 m at the place itself', () => {
+      const mall = geo.poisOf('mall')[0];
+      expect(geo.nearestMall(mall.lat, mall.lon)).toEqual({ ...mall, distance_m: 0 });
+    });
+  });
+
+  describe('nearestMajorRoad', () => {
+    const roads = () => JSON.parse(geo.roadsGeoJsonString());
+
+    it('returns ~0 m for a point on a road vertex', () => {
+      const f = roads().features[0];
+      const [lon, lat] = f.geometry.coordinates[1];
+      const r = geo.nearestMajorRoad(lat, lon)!;
+      expect(r.distance_m).toBe(0);
+      expect(['trunk', 'primary', 'secondary', 'motorway']).toContain(r.road_class);
+    });
+
+    it('finds a road within a few hundred meters in the city center', () => {
+      const r = geo.nearestMajorRoad(CITY_CENTER.lat, CITY_CENTER.lon)!;
+      expect(r).toEqual({ name: expect.anything(), road_class: expect.any(String), distance_m: expect.any(Number) });
+      expect(r.distance_m).toBeLessThan(300);
+    });
+  });
+
   describe('distanceToCenterKm', () => {
     it('is 0 at Amir Temur square', () => {
       expect(geo.distanceToCenterKm(CITY_CENTER.lat, CITY_CENTER.lon)).toBe(0);
@@ -48,6 +82,22 @@ describe('GeoService', () => {
       const stations = geo.metroStations();
       expect(stations).toHaveLength(49);
       expect(stations).toContainEqual({ name: 'Чиланзар', lat: 41.274359, lon: 69.204973 });
+    });
+
+    it('serves schools and malls as { name, lat, lon }', () => {
+      for (const kind of ['school', 'mall'] as const) {
+        const pois = geo.poisOf(kind);
+        expect(pois.length).toBeGreaterThan(10);
+        expect(Object.keys(pois[0]).sort()).toEqual(['lat', 'lon', 'name']);
+      }
+    });
+
+    it('serves the roads layer as a LineString FeatureCollection', () => {
+      const fc = JSON.parse(geo.roadsGeoJsonString());
+      expect(fc.type).toBe('FeatureCollection');
+      expect(fc.features.length).toBeGreaterThan(1000);
+      expect(fc.features[0].geometry.type).toBe('LineString');
+      expect(Object.keys(fc.features[0].properties).sort()).toEqual(['name', 'road_class']);
     });
 
     it('serves 13 district polygons with properties reduced to { code, name }', () => {

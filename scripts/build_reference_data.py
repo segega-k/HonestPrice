@@ -3,11 +3,15 @@
 Outputs (committed to the repo, used by BOTH backend and ML pipeline):
   data/reference/metro_stations.json  - metro stations with coordinates
   data/reference/districts.geojson    - 12 city districts (+ Yangi Toshkent) as polygons
+  data/reference/schools.json         - general-education schools / lyceums (amenity=school)
+  data/reference/malls.json           - shopping malls (shop=mall)
+  data/reference/roads.geojson        - major roads: trunk / primary / secondary (LineString)
 
 Usage:
   python scripts/build_reference_data.py              # download from Overpass
   python scripts/build_reference_data.py --raw DIR    # reuse raw Overpass JSON saved in DIR
-                                                      # (metro_raw.json, d_<relation_id>.json)
+                                                      # (metro_raw.json, d_<relation_id>.json,
+                                                      #  poi_school.json, poi_mall.json, roads_raw.json)
 
 Data (c) OpenStreetMap contributors, ODbL.
 """
@@ -137,6 +141,73 @@ def build_districts(raw: Path | None) -> None:
     (OUT / "districts.geojson").write_text(json.dumps(fc, ensure_ascii=False), encoding="utf-8")
 
 
+TASHKENT_AREA = 3602216724  # Overpass area id of relation 2216724 (Toshkent city)
+
+# amenity=school also covers music/art schools and private courses: not what buyers mean by "school nearby"
+SCHOOL_EXCLUDE = ("музык", "music", "musiqa", "учебн", "learning", "курс", "o'quv", "o‘quv", "автошкол",
+                  "art school", "san'at", "спорт", "sport", "танц", "dance", "language", "english")
+
+
+def _poi(el: dict) -> tuple[float, float] | None:
+    if "lat" in el:
+        return el["lat"], el["lon"]
+    c = el.get("center")
+    return (c["lat"], c["lon"]) if c else None
+
+
+def build_pois(raw: Path | None, kind: str, osm_filter: str, default_name: str, exclude=()) -> None:
+    q = f"[out:json][timeout:160];area(id:{TASHKENT_AREA})->.a;(nwr{osm_filter}(area.a););out center tags;"
+    d = load(raw, f"poi_{kind}.json", q)
+    out, seen = [], set()
+    for el in d["elements"]:
+        pos = _poi(el)
+        if not pos:
+            continue
+        t = el.get("tags", {})
+        name = t.get("name:ru") or t.get("name") or default_name
+        if any(x in name.lower() for x in exclude):
+            continue
+        key = (round(pos[0], 4), round(pos[1], 4))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"osm_id": f"{el['type']}/{el['id']}", "name": name, "lat": round(pos[0], 6), "lon": round(pos[1], 6)})
+    out.sort(key=lambda x: (x["name"], x["lat"]))
+    (OUT / f"{kind}s.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{kind}s: {len(out)}")
+
+
+ROAD_CLASSES = ("motorway", "trunk", "primary", "secondary")
+
+
+def build_roads(raw: Path | None) -> None:
+    q = (f'[out:json][timeout:190];area(id:{TASHKENT_AREA})->.a;'
+         f'way["highway"~"^({"|".join(ROAD_CLASSES)})$"](area.a);out geom tags;')
+    d = load(raw, "roads_raw.json", q)
+    features, points = [], 0
+    for el in d["elements"]:
+        geom = el.get("geometry") or []
+        if len(geom) < 2:
+            continue
+        coords = []
+        for p in geom:  # 5 decimals ~ 1 m; drop consecutive duplicates
+            c = [round(p["lon"], 5), round(p["lat"], 5)]
+            if not coords or coords[-1] != c:
+                coords.append(c)
+        if len(coords) < 2:
+            continue
+        points += len(coords)
+        t = el.get("tags", {})
+        features.append({
+            "type": "Feature",
+            "properties": {"road_class": t["highway"], "name": t.get("name:ru") or t.get("name")},
+            "geometry": {"type": "LineString", "coordinates": coords},
+        })
+    fc = {"type": "FeatureCollection", "attribution": "(c) OpenStreetMap contributors, ODbL", "features": features}
+    (OUT / "roads.geojson").write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"roads: {len(features)} ways, {points} points")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", type=Path, default=None)
@@ -144,3 +215,6 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     build_metro(args.raw)
     build_districts(args.raw)
+    build_pois(args.raw, "school", '["amenity"="school"]', "Школа", SCHOOL_EXCLUDE)
+    build_pois(args.raw, "mall", '["shop"="mall"]', "Торговый центр")
+    build_roads(args.raw)

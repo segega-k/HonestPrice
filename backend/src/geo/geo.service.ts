@@ -5,14 +5,26 @@ import { resolve } from 'node:path';
 import type {
   DistrictCode,
   DistrictsResponse,
-  LocationInfo,
+  MapPoint,
   MetroStationsResponse,
+  NearbyPlace,
+  PoiKind,
+  PoisResponse,
+  RoadsResponse,
 } from '../../../shared/contract';
 import { LABELS } from '../options/labels';
+import { RoadIndex, type NearestRoad } from './road-index';
 
 /** Entry of data/reference/metro_stations.json. */
 interface MetroStationRef {
   name_ru: string;
+  lat: number;
+  lon: number;
+}
+/** Entry of data/reference/schools.json and malls.json. */
+interface PoiRef {
+  osm_id: string;
+  name: string;
   lat: number;
   lon: number;
 }
@@ -46,6 +58,17 @@ function pointInRing(lon: number, lat: number, ring: [number, number][]): boolea
   return inside;
 }
 
+/** Closest point by great-circle distance, distance rounded to whole meters. */
+function nearest(points: MapPoint[], lat: number, lon: number): NearbyPlace | null {
+  let best: MapPoint | null = null;
+  let bestDist = Infinity;
+  for (const p of points) {
+    const d = haversineM(lat, lon, p.lat, p.lon);
+    if (d < bestDist) [best, bestDist] = [p, d];
+  }
+  return best && { name: best.name, distance_m: Math.round(bestDist), lat: best.lat, lon: best.lon };
+}
+
 /** Offline geo features computed from data/reference (no network). */
 @Injectable()
 export class GeoService implements OnModuleInit {
@@ -53,6 +76,9 @@ export class GeoService implements OnModuleInit {
   private metro: MetroStationRef[] = [];
   private districts: DistrictShape[] = [];
   private metroResponse: MetroStationsResponse = [];
+  private pois: Record<PoiKind, MapPoint[]> = { school: [], mall: [] };
+  private roadIndex = new RoadIndex([]);
+  private roadsJson = '{"type":"FeatureCollection","features":[]}';
   private districtsResponse: DistrictsResponse = { type: 'FeatureCollection', features: [] };
 
   constructor(private readonly config: ConfigService) {}
@@ -85,7 +111,23 @@ export class GeoService implements OnModuleInit {
         geometry: { type: 'MultiPolygon', coordinates: d.polygons },
       })),
     };
-    this.log.log(`Loaded ${this.metro.length} metro stations, ${this.districts.length} districts from ${dir}`);
+    const loadPois = (file: string): MapPoint[] =>
+      (JSON.parse(readFileSync(resolve(dir, file), 'utf-8')) as PoiRef[]).map((p) => ({
+        name: p.name,
+        lat: p.lat,
+        lon: p.lon,
+      }));
+    this.pois = { school: loadPois('schools.json'), mall: loadPois('malls.json') };
+    const roadsRaw = readFileSync(resolve(dir, 'roads.geojson'), 'utf-8');
+    const roads = JSON.parse(roadsRaw) as RoadsResponse;
+    this.roadIndex = new RoadIndex(roads.features);
+    // the roads layer is large (~1.5 MB): serialize once and serve the string as is
+    this.roadsJson = JSON.stringify(roads);
+    this.log.log(
+      `Loaded ${this.metro.length} metro stations, ${this.districts.length} districts, ` +
+        `${this.pois.school.length} schools, ${this.pois.mall.length} malls, ` +
+        `${roads.features.length} roads (${this.roadIndex.segmentCount} segments) from ${dir}`,
+    );
   }
 
   district(lat: number, lon: number): { code: DistrictCode; name: string } | null {
@@ -102,14 +144,30 @@ export class GeoService implements OnModuleInit {
     return null;
   }
 
-  nearestMetro(lat: number, lon: number): LocationInfo['nearest_metro'] {
-    let best: MetroStationRef | null = null;
-    let bestDist = Infinity;
-    for (const s of this.metro) {
-      const d = haversineM(lat, lon, s.lat, s.lon);
-      if (d < bestDist) [best, bestDist] = [s, d];
-    }
-    return best && { name: best.name_ru, distance_m: Math.round(bestDist), lat: best.lat, lon: best.lon };
+  nearestMetro(lat: number, lon: number): NearbyPlace | null {
+    return nearest(this.metroResponse, lat, lon);
+  }
+
+  nearestSchool(lat: number, lon: number): NearbyPlace | null {
+    return nearest(this.pois.school, lat, lon);
+  }
+
+  nearestMall(lat: number, lon: number): NearbyPlace | null {
+    return nearest(this.pois.mall, lat, lon);
+  }
+
+  /** Closest major road (trunk/primary/secondary), straight-line distance to the road line. */
+  nearestMajorRoad(lat: number, lon: number): NearestRoad | null {
+    return this.roadIndex.nearest(lat, lon);
+  }
+
+  poisOf(kind: PoiKind): PoisResponse {
+    return this.pois[kind];
+  }
+
+  /** RoadsResponse, already serialized to JSON. */
+  roadsGeoJsonString(): string {
+    return this.roadsJson;
   }
 
   metroStations(): MetroStationsResponse {

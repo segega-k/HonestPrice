@@ -7,6 +7,7 @@ import {
   type Verdict,
 } from '../../../shared/contract';
 import { CurrencyService } from '../currency/currency.service';
+import { BuildingAgeService } from '../geo/building-age.service';
 import { locationInfo } from '../geo/geo.controller';
 import { GeoService } from '../geo/geo.service';
 import { GeocoderService } from '../geo/geocoder.service';
@@ -22,6 +23,7 @@ export class EstimateService {
   constructor(
     private readonly geo: GeoService,
     private readonly geocoder: GeocoderService,
+    private readonly buildingAge: BuildingAgeService,
     private readonly currency: CurrencyService,
     private readonly ml: MlClient,
   ) {}
@@ -30,7 +32,7 @@ export class EstimateService {
     this.checkConsistency(req);
 
     const [location, rate] = await Promise.all([
-      locationInfo(this.geo, this.geocoder, req.location.lat, req.location.lon),
+      locationInfo(this.geo, this.geocoder, this.buildingAge, req.location.lat, req.location.lon),
       this.currency.usdRate(),
     ]);
 
@@ -117,7 +119,15 @@ export class EstimateService {
       },
       offer_check,
       explanation: { base_usd: round(p.base_usd), factors },
-      location: { ...location, building: { ...location.building, year_built: yearBuilt } },
+      location: {
+        ...location,
+        building: {
+          ...location.building,
+          year_built: yearBuilt,
+          // a year typed by the user did not come from any data source
+          year_source: yearBuilt === location.building.year_built ? location.building.year_source : null,
+        },
+      },
       derived_fields: derived,
     };
   }

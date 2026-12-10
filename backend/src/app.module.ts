@@ -6,6 +6,7 @@ import { CurrencyService } from './currency/currency.service';
 import { EstimateController } from './estimate/estimate.controller';
 import { EstimateService } from './estimate/estimate.service';
 import { MlClient } from './estimate/ml.client';
+import { BuildingAgeService } from './geo/building-age.service';
 import { GeoController } from './geo/geo.controller';
 import { GeoService } from './geo/geo.service';
 import { GeocoderService } from './geo/geocoder.service';
@@ -26,6 +27,7 @@ import { DEFAULT_THROTTLE } from './throttle';
   providers: [
     GeoService,
     GeocoderService,
+    BuildingAgeService,
     CurrencyService,
     MlClient,
     EstimateService,
