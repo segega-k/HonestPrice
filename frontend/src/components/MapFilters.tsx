@@ -23,18 +23,35 @@ const MAP_MODES: { value: MapMode; label: string; labelEn: string }[] = [
   { value: 'years', label: 'Годы постройки', labelEn: 'Building years' },
 ];
 
-/** Road styles of the «Дороги» mode, by OSM class (motorway/trunk thickest). */
+/** Colors of the major road classes (dot of the nearest road in the location card). */
 export const ROAD_STYLE: Record<RoadClass, { color: string; weight: number }> = {
   motorway: { color: '#b02a0c', weight: 5 },
   trunk: { color: '#d9480f', weight: 4.5 },
   primary: { color: '#f08c00', weight: 3 },
   secondary: { color: '#fab005', weight: 2 },
 };
-const ROAD_LEGEND: { label: string; labelEn: string; cls: RoadClass }[] = [
-  { label: 'Магистраль', labelEn: 'Trunk', cls: 'trunk' },
-  { label: 'Основная', labelEn: 'Primary', cls: 'primary' },
-  { label: 'Второстепенная', labelEn: 'Secondary', cls: 'secondary' },
+
+/** «Дороги» mode: live traffic from Yandex Maps. */
+export interface TrafficState {
+  status: 'no-key' | 'loading' | 'ready' | 'error';
+  level: number | null; // city traffic score 0–10 («баллы»), when Yandex reports one
+}
+
+/** Yandex traffic colors. */
+const TRAFFIC_LEGEND: { color: string; label: string; labelEn: string }[] = [
+  { color: '#3fbf3f', label: 'Свободно', labelEn: 'Free flow' },
+  { color: '#ffcc00', label: 'Затруднено', labelEn: 'Slow' },
+  { color: '#f03c32', label: 'Пробки', labelEn: 'Heavy' },
+  { color: '#a51818', label: 'Стоит', labelEn: 'Standstill' },
 ];
+
+/** 1 балл, 2 балла, 5 баллов / 1 point, 5 points. */
+function pointsText(n: number): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  const ru = m10 === 1 && m100 !== 11 ? 'балл' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'балла' : 'баллов';
+  return tr(`${n} ${ru}`, `${n} / 10`);
+}
 
 /** Legend label of an Age Tashkent period in the current language. */
 const ageLabel = (l: string) => (l === 'нет данных' ? tr(l, 'no data') : l.startsWith('до ') ? tr(l, `before ${l.slice(3)}`) : l);
@@ -84,10 +101,11 @@ interface Props {
   prefs: MapPrefs;
   onChange: (p: MapPrefs) => void;
   zoom: number;
+  traffic: TrafficState;
 }
 
 /** «Слои карты» panel: independent point layers + one of three exclusive map modes. */
-export function MapFilters({ prefs, onChange, zoom }: Props) {
+export function MapFilters({ prefs, onChange, zoom, traffic }: Props) {
   const uid = useId();
   const collapsed = prefs.collapsed ?? isNarrow();
 
@@ -139,23 +157,25 @@ export function MapFilters({ prefs, onChange, zoom }: Props) {
 
           {prefs.mode === 'roads' && (
             <div className="map-legend">
-              <ul aria-label={tr('Дороги по классу', 'Roads by class')}>
-                {ROAD_LEGEND.map((r) => (
-                  <li key={r.cls}>
-                    <span
-                      className="road-swatch"
-                      style={{ background: ROAD_STYLE[r.cls].color, height: ROAD_STYLE[r.cls].weight }}
-                      aria-hidden="true"
-                    />
-                    {tr(r.label, r.labelEn)}
+              {traffic.status === 'ready' && traffic.level != null && (
+                <p className="traffic-level">
+                  {tr('Пробки в городе сейчас', 'City traffic now')}: <b>{pointsText(traffic.level)}</b>
+                </p>
+              )}
+              <ul aria-label={tr('Загруженность дорог', 'Road congestion')}>
+                {TRAFFIC_LEGEND.map((t) => (
+                  <li key={t.color}>
+                    <span className="road-swatch" style={{ background: t.color, height: 4 }} aria-hidden="true" />
+                    {tr(t.label, t.labelEn)}
                   </li>
                 ))}
               </ul>
               <p className="map-legend-hint">
-                {tr(
-                  'Дорожная сеть по классу дорог (OpenStreetMap), не пробки в реальном времени',
-                  'Road network by road class (OpenStreetMap), not live traffic',
-                )}
+                {traffic.status === 'no-key'
+                  ? tr('Нужен API-ключ Яндекс Карт', 'A Yandex Maps API key is needed')
+                  : traffic.status === 'error'
+                    ? tr('Яндекс Карты не загрузились', 'Yandex Maps did not load')
+                    : tr('Пробки в реальном времени — Яндекс Карты', 'Live traffic — Yandex Maps')}
               </p>
             </div>
           )}
