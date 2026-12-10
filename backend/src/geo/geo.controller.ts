@@ -165,6 +165,7 @@ export async function locationInfo(
     nearest_school: geo.nearestSchool(lat, lon),
     nearest_mall: geo.nearestMall(lat, lon),
     nearest_market: geo.nearestMarket(lat, lon),
+    nearest_hospital: geo.nearestHospital(lat, lon),
     nearest_major_road: geo.nearestMajorRoad(lat, lon),
     distance_to_center_km: geo.distanceToCenterKm(lat, lon),
     building: {

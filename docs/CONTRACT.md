@@ -1,9 +1,10 @@
-# Контракт HonestPrice v0.9 (ЧЕРНОВИК — на согласовании)
+# Контракт HonestPrice v0.10 (ЧЕРНОВИК — на согласовании)
 
 **Рынок: продажа и покупка жилья в Ташкенте.** Цены везде указаны за объект целиком, в USD.
 
 | Версия | Изменения |
 |---|---|
+| v0.10 | слой и ближайшая больница (`nearest_hospital`, `/geo/pois?kind=hospital`) |
 | v0.9 | слой и ближайший рынок (`nearest_market`, `/geo/pois?kind=market`); расширен список ТЦ |
 | v0.8 | ближайшие школа, ТЦ и магистраль; слои школ и ТЦ; дорожная сеть для режима «Дороги» |
 | v0.7 | год постройки и этажность дома по карте Age Tashkent (`year_source`); года на каждом доме (`/geo/buildings`) |
@@ -66,7 +67,7 @@
 | `dist_center_km` | до сквера Амира Темура (41.31108, 69.27966) | константа |
 | `address` | обратное геокодирование | OSM Nominatim |
 | `year_built`, `floors_total` (подсказка в форму, можно изменить) | здание под точкой: сначала карта Age Tashkent (`data_uz`, `floors`), затем теги OSM `start_date`, `building:levels`. Год берётся, только если точка внутри контура здания и год 1800–текущий; иначе `null` | WFS age.tashkent.uz (хокимият Ташкента), Nominatim |
-| `nearest_school`, `nearest_mall`, `nearest_market` | ближайшие по прямой | `data/reference/schools.json`, `malls.json`, `markets.json` (OSM) |
+| `nearest_school`, `nearest_mall`, `nearest_market`, `nearest_hospital` | ближайшие по прямой | `data/reference/schools.json`, `malls.json`, `markets.json`, `hospitals.json` (OSM) |
 | `nearest_major_road` | расстояние до ближайшей магистрали / основной / второстепенной дороги | `data/reference/roads.geojson` (OSM) |
 
 > Год постройки, найденный по карте, только подставляется в форму: в модель уходит то, что в итоге стоит в поле `year_built`. Расстояния до школы, ТЦ, рынка и магистрали, а также слои карты нужны только сайту — **в модель они не передаются и в `ModelFeatures` их нет**.
@@ -85,7 +86,7 @@
 | GET | `/geo/metro` | все станции метро для слоя карты (`name`, `lat`, `lon`) |
 | GET | `/geo/districts` | границы районов (GeoJSON, `properties: { code, name }`) для подсветки района |
 | GET | `/geo/buildings?x=&y=` | здания с известным годом постройки в тайле z=17 (`year`, `floors`, `center`, `outline`) — подписи годов на карте |
-| GET | `/geo/pois?kind=school\|mall\|market` | все школы, торговые центры или рынки для слоёв карты |
+| GET | `/geo/pois?kind=school\|mall\|market\|hospital` | все школы, торговые центры, рынки или больницы для слоёв карты |
 | GET | `/geo/roads` | крупные дороги (GeoJSON, класс дороги OSM) для режима «Дороги»; это дорожная сеть, а не измеренные пробки |
 | POST | `/estimate` | `EstimateRequest` → `EstimateResponse` |
 | GET | `/health` | состояние бэкенда и ML-сервиса |

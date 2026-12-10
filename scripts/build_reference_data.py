@@ -7,6 +7,7 @@ Outputs (committed to the repo, used by BOTH backend and ML pipeline):
   data/reference/malls.json           - shopping malls: shop=mall plus objects whose name says it is a mall
                                         (ТЦ / ТРЦ / Mall / Plaza / ЦУМ / savdo markazi ...), see build_malls()
   data/reference/markets.json         - bazaars / markets (amenity=marketplace, named retail areas "базар/рынок")
+  data/reference/hospitals.json       - hospitals (amenity/healthcare=hospital) and state polyclinics
   data/reference/roads.geojson        - major roads: trunk / primary / secondary (LineString)
 
 Usage:
@@ -14,6 +15,7 @@ Usage:
   python scripts/build_reference_data.py --raw DIR    # reuse raw Overpass JSON saved in DIR
                                                       # (metro_raw.json, d_<relation_id>.json,
                                                       #  poi_school.json, malls_raw.json, markets_raw.json,
+                                                      #  hospitals_raw.json,
                                                       #  roads_raw.json)
 
 Data (c) OpenStreetMap contributors, ODbL.
@@ -320,6 +322,54 @@ def build_markets(raw: Path | None) -> None:
     print(f"markets: {len(out)}")
 
 
+# hospitals: every amenity/healthcare=hospital (incl. private medical centres with beds);
+# clinics only when the name says it is a polyclinic / hospital - private dental, beauty etc. clinics are not
+# what buyers mean by "a hospital nearby"
+HOSPITAL_NAME = re.compile(r"(поликлиник|poliklinika|больниц|госпитал|gospital|hospital|kasalxona|shifoxona|роддом|родильн)", re.I)
+NOT_A_HOSPITAL = re.compile(r"(стомат|dental|dent\b|ветерин|veterin|\bvet\b|аптек|pharma|dorixona|эстет|aesthetic|cosmet|космет|beauty)", re.I)
+
+
+def build_hospitals(raw: Path | None) -> None:
+    b = MALLS_BBOX
+    q = (f'[out:json][timeout:170];(nwr["amenity"~"^(hospital|clinic)$"]({b});'
+         f'nwr["healthcare"~"^(hospital|clinic)$"]({b}););out center tags;')
+    d = load(raw, "hospitals_raw.json", q)
+    fc = json.loads((OUT / "districts.geojson").read_text(encoding="utf-8"))
+    polygons = [poly for f in fc["features"] for poly in f["geometry"]["coordinates"]]
+    cands = []
+    for el in d["elements"]:
+        pos = _poi(el)
+        if not pos or not _in_tashkent(pos[0], pos[1], polygons):
+            continue
+        t = el.get("tags", {})
+        names = " ".join(filter(None, (t.get("name:ru"), t.get("name"), t.get("name:en"), t.get("name:uz"))))
+        if NOT_A_HOSPITAL.search(names) or "dentist" in t.get("healthcare:speciality", ""):
+            continue
+        is_hospital = t.get("amenity") == "hospital" or t.get("healthcare") == "hospital"
+        if not is_hospital and not HOSPITAL_NAME.search(names):
+            continue
+        name = (t.get("name:ru") or t.get("name") or "").strip()
+        cands.append({"named": bool(name), "name": name or "Больница", "osm_id": f"{el['type']}/{el['id']}",
+                      "lat": pos[0], "lon": pos[1]})
+
+    def near(a, b, m):
+        return abs(a[0] - b[0]) * 111_000 < m and abs(a[1] - b[1]) * 84_000 < m
+
+    out = []
+    for c in sorted(cands, key=lambda c: not c["named"]):
+        p = (c["lat"], c["lon"])
+        # the same hospital as area + point, or its unnamed buildings: keep one
+        if any(near(p, (o["lat"], o["lon"]), 150) and (not c["named"] or o["key"] == _norm(c["name"])) for o in out):
+            continue
+        out.append({"osm_id": c["osm_id"], "name": c["name"], "lat": round(c["lat"], 6), "lon": round(c["lon"], 6),
+                    "key": _norm(c["name"])})
+    for o in out:
+        del o["key"]
+    out.sort(key=lambda x: (x["name"], x["lat"]))
+    (OUT / "hospitals.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"hospitals: {len(out)}")
+
+
 ROAD_CLASSES = ("motorway", "trunk", "primary", "secondary")
 
 
@@ -361,4 +411,5 @@ if __name__ == "__main__":
     build_pois(args.raw, "school", '["amenity"="school"]', "Школа", SCHOOL_EXCLUDE)
     build_malls(args.raw)
     build_markets(args.raw)
+    build_hospitals(args.raw)
     build_roads(args.raw)

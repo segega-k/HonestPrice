@@ -10,7 +10,7 @@
  * React app (Vite) and the NestJS backend, so it must not import anything.
  */
 
-export const CONTRACT_VERSION = '0.9.0';
+export const CONTRACT_VERSION = '0.10.0';
 
 /** Market: SALE of residential property in Tashkent. All prices are total sale prices in USD. */
 
@@ -95,6 +95,7 @@ export interface LocationInfo {
   nearest_school: NearbyPlace | null; // data/reference/schools.json (OSM amenity=school)
   nearest_mall: NearbyPlace | null; // data/reference/malls.json (OSM; see scripts/build_reference_data.py)
   nearest_market: NearbyPlace | null; // data/reference/markets.json (bazaars, OSM amenity=marketplace)
+  nearest_hospital: NearbyPlace | null; // data/reference/hospitals.json (hospitals and state polyclinics, OSM)
   /** Closest trunk/primary/secondary road (data/reference/roads.geojson), straight-line distance. */
   nearest_major_road: { name: string | null; road_class: RoadClass; distance_m: number } | null;
   distance_to_center_km: number; // to Amir Temur square
@@ -170,7 +171,7 @@ export type MetroStationsResponse = MetroStation[];
 // ───────────────────────── GET /api/v1/geo/pois?kind= ─────────────────────────
 // All schools, shopping malls or bazaars, for the optional map layers.
 
-export const POI_KINDS = ['school', 'mall', 'market'] as const;
+export const POI_KINDS = ['school', 'mall', 'market', 'hospital'] as const;
 export type PoiKind = (typeof POI_KINDS)[number];
 export type PoisResponse = MapPoint[];
 
