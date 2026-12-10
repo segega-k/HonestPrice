@@ -14,6 +14,7 @@ import { LocationCard } from './components/LocationCard';
 import { type MapFocus, MapPicker } from './components/MapPicker';
 import { ResultPanel } from './components/ResultPanel';
 import { type Lang, LANGS, LangContext, registerRussianLabels, setLang as applyLang, getLang, tr } from './i18n';
+import { type Theme, getTheme, setTheme as applyTheme } from './theme';
 import { blockReason, validate } from './validation';
 
 /** Form fields that are prefilled from the building under the map point. */
@@ -43,6 +44,11 @@ export function App() {
   const changeLang = (l: Lang) => {
     applyLang(l);
     setLangState(l);
+  };
+  const [theme, setThemeState] = useState<Theme>(getTheme);
+  const changeTheme = (t: Theme) => {
+    applyTheme(t);
+    setThemeState(t);
   };
   const [options, setOptions] = useState<OptionsResponse | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
@@ -227,6 +233,21 @@ export function App() {
           />
         )}
         <footer className="prefs-bar">
+          <div className="segmented small" role="radiogroup" aria-label={tr('Тема оформления', 'Color theme')}>
+            {(['light', 'dark'] as const).map((t) => (
+              <button
+                type="button"
+                key={t}
+                role="radio"
+                aria-checked={theme === t}
+                className={theme === t ? 'on' : ''}
+                onClick={() => changeTheme(t)}
+              >
+                <span aria-hidden="true">{t === 'light' ? '☀' : '☾'}</span>{' '}
+                {t === 'light' ? tr('Светлая', 'Light') : tr('Тёмная', 'Dark')}
+              </button>
+            ))}
+          </div>
           <div className="segmented small" role="radiogroup" aria-label={tr('Язык интерфейса', 'Interface language')}>
             {LANGS.map((l) => (
               <button

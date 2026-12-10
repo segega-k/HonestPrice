@@ -33,6 +33,38 @@
   background: var(--bg);
 }
 
+/* dark theme: same variables, darker values (see theme.ts) */
+:root[data-theme='dark'] {
+  --bg: #0f1419;
+  --card: #1a2029;
+  --text: #e6e9ee;
+  --muted: #98a2b0;
+  --line: #2e3744;
+  --accent: #4c8dff;
+  --pos: #3fb950;
+  --neg: #f85149;
+  --input-bg: #121820;
+  --input-disabled: #1e252f;
+  --seg-bg: #121820;
+  --seg-on: #2a3340;
+  --chip: #252d38;
+  --hover: #22344d;
+  --track: #252d38;
+  --track-mid: #4a5563;
+  --shadow: 0 2px 14px rgb(0 0 0 / 0.55);
+  --primary-disabled: #26344a;
+  --primary-disabled-text: #7d8a9c;
+  --invalid-bg: #2a1a1c;
+  --auto-bg: #17263a;
+  --auto-border: #2f5f9e;
+  --good-bg: #16301f;
+  --ok-bg: #162a3d;
+  --bad-bg: #3a1d1f;
+  --bad-text: #ffb3ad;
+  --warn-bg: #3a3214;
+  --label-bg: rgb(26 32 41 / 0.92);
+  color-scheme: dark;
+}
 * { box-sizing: border-box; }
 body { margin: 0; }
 h1 { margin: 0; font-size: 24px; }
@@ -245,7 +277,7 @@ header { margin-bottom: 12px; }
   .map-filters { left: 52px; top: 56px; width: 200px; max-height: calc(100% - 150px); }
 }
 
-/* ── interface switchers (bottom of the form panel) ── */
+/* ── theme + language switchers (bottom of the form panel) ── */
 .prefs-bar { margin-top: auto; padding-top: 24px; display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .segmented.small { width: 200px; margin-bottom: 0; }
 .segmented.small button { padding: 6px; font-size: 13px; }
@@ -279,3 +311,20 @@ header { margin-bottom: 12px; }
   .geo-card { left: 8px; right: 8px; bottom: 8px; padding: 8px 10px; }
   .geo-nearby { grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 120px; overflow-y: auto; }
 }
+
+/* ── dark theme: map ── */
+/* OSM tiles have no dark version: invert them and turn the hues back */
+:root[data-theme='dark'] .leaflet-container { background: #0f1419; }
+:root[data-theme='dark'] .leaflet-layer.base-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.7); }
+:root[data-theme='dark'] .leaflet-layer.base-tiles.muted {
+  filter: invert(1) hue-rotate(180deg) grayscale(1) brightness(0.85) contrast(0.8); opacity: 0.8;
+}
+:root[data-theme='dark'] .leaflet-tooltip { background: var(--card); color: var(--text); border-color: var(--line); }
+:root[data-theme='dark'] .leaflet-tooltip-top::before { border-top-color: var(--card); }
+:root[data-theme='dark'] .leaflet-tooltip.nearest-distance { background: var(--label-bg); }
+:root[data-theme='dark'] .leaflet-tooltip[class*='nearest-'], :root[data-theme='dark'] .leaflet-tooltip[class*='place-'] { filter: brightness(1.6); }
+:root[data-theme='dark'] .leaflet-bar a { background: var(--card); color: var(--text); border-bottom-color: var(--line); }
+:root[data-theme='dark'] .leaflet-bar a:hover { background: var(--seg-on); }
+:root[data-theme='dark'] .leaflet-control-attribution { background: rgb(26 32 41 / 0.8); color: var(--muted); }
+:root[data-theme='dark'] .leaflet-control-attribution a { color: var(--accent); }
+:root[data-theme='dark'] .leaflet-marker-icon.year-label { background: rgb(26 32 41 / 0.88); color: var(--text); }
