@@ -21,6 +21,10 @@ interface Props {
 export function ReportModal({ state, onClose }: Props) {
   // 'spinner' → (result arrives) 'spinner-out' → 'report'
   const [view, setView] = useState<'spinner' | 'spinner-out' | 'report'>('spinner');
+  // while the dialog fades out (state = null) it keeps showing what it showed, not the spinner
+  const last = useRef<ReportState | null>(state);
+  if (state) last.current = state;
+  const shown = state ?? last.current;
   const status = state?.status;
   const prev = useRef(status);
 
@@ -44,13 +48,21 @@ export function ReportModal({ state, onClose }: Props) {
 
   return (
     <Modal open={!!state} onClose={onClose} title={tr('Оценка стоимости', 'Price estimate')} className="report-modal">
-      {state?.status === 'error' ? (
-        <p className="error-box" role="alert">
-          {state.message}
-        </p>
-      ) : state?.status === 'ready' && view === 'report' ? (
+      {shown?.status === 'error' ? (
+        <>
+          <p className="error-box" role="alert">
+            {shown.message}
+          </p>
+          <button type="button" className="primary report-again" onClick={onClose}>
+            {tr('Посчитать снова', 'Estimate again')}
+          </button>
+        </>
+      ) : shown?.status === 'ready' && view === 'report' ? (
         <div className="report-in">
-          <ResultPanel result={state.data} animate={state.animate} />
+          <ResultPanel result={shown.data} animate={shown.animate} />
+          <button type="button" className="primary report-again" onClick={onClose}>
+            {tr('Посчитать снова', 'Estimate again')}
+          </button>
         </div>
       ) : (
         <div className={view === 'spinner-out' ? 'report-spinner out' : 'report-spinner'} role="status">
