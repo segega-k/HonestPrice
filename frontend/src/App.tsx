@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError, api, errorMessage, isAbort } from './api';
 import { AddressSearch } from './components/AddressSearch';
 import { ApartmentForm, EMPTY_FORM, type FormState, toRequest } from './components/ApartmentForm';
-import { type MapFocus, MapPicker } from './components/MapPicker';
+import { HOSPITAL_NAME, type MapFocus, MapPicker } from './components/MapPicker';
 import { ResultPanel } from './components/ResultPanel';
 import { distance, fmtDec } from './format';
 import { type Lang, LANGS, LangContext, optionLabel, registerRussianLabels, setLang as applyLang, getLang, tr } from './i18n';
@@ -67,6 +67,11 @@ function nearbyText(g: GeoLookupResponse): string {
   if (b)
     parts.push(
       `${/рын|базар|bozor|bazaar|market/i.test(b.name) ? b.name : tr(`рынок «${b.name}»`, `market “${b.name}”`)} — ${distance(b.distance_m)}`,
+    );
+  const h = g.nearest_hospital;
+  if (h)
+    parts.push(
+      `${HOSPITAL_NAME.test(h.name) ? h.name : tr(`больница «${h.name}»`, `hospital “${h.name}”`)} — ${distance(h.distance_m)}`,
     );
   const r = g.nearest_major_road;
   if (r) {

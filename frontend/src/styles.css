@@ -193,11 +193,13 @@ header { margin-bottom: 12px; }
 .leaflet-tooltip.nearest-school { color: #2b8a3e; border-color: #b2f2bb; }
 .leaflet-tooltip.nearest-mall { color: #5f3dc4; border-color: #d0bfff; }
 .leaflet-tooltip.nearest-market { color: #d9480f; border-color: #ffd8a8; }
+.leaflet-tooltip.nearest-hospital { color: #1864ab; border-color: #a5d8ff; }
 .leaflet-tooltip.place-label { padding: 1px 6px; font-size: 11px; font-weight: 600; }
 .leaflet-tooltip.place-metro { color: #a61e4d; }
 .leaflet-tooltip.place-school { color: #2b8a3e; }
 .leaflet-tooltip.place-mall { color: #5f3dc4; }
 .leaflet-tooltip.place-market { color: #d9480f; }
+.leaflet-tooltip.place-hospital { color: #1864ab; }
 .geo-nearby { margin-top: 2px; }
 
 /*

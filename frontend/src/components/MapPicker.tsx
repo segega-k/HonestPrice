@@ -45,7 +45,7 @@ const TASHKENT_BOUNDS: [[number, number], [number, number]] = [
   [41.5, 69.55],
 ];
 const INITIAL_ZOOM = 12;
-const POINTS_MIN_ZOOM = 12; // metro / schools / malls / markets are shown from this zoom
+const POINTS_MIN_ZOOM = 12; // metro / schools / malls / markets / hospitals are shown from this zoom
 const METRO_LABELS_ZOOM = 15; // station names are always visible from this zoom
 const FOCUS_ZOOM = 16;
 
@@ -67,6 +67,8 @@ const lineStyle = (kind: PlaceKind): L.PathOptions => ({
   dashArray: '6 6',
   interactive: false,
 });
+/** Names that already say what the place is («Городская больница №1», «Семейная поликлиника №19»). */
+export const HOSPITAL_NAME = /больниц|поликлиник|госпитал|клиник|диспансер|hospital|clinic|kasalxona|poliklinika/i;
 /** «до м. Чиланзар», «до школы №64», «до ТЦ Next». */
 const NEAREST_TEXT: Record<PlaceKind, (name: string) => string> = {
   metro: (n) => tr(`до м. ${n}`, `to metro ${n}`),
@@ -75,6 +77,8 @@ const NEAREST_TEXT: Record<PlaceKind, (name: string) => string> = {
   mall: (n) => (/тц|трц|торгов|mall|молл/i.test(n) ? tr(`до «${n}»`, `to “${n}”`) : tr(`до ТЦ «${n}»`, `to mall “${n}”`)),
   market: (n) =>
     /рын|базар|bozor|bazaar|market/i.test(n) ? tr(`до «${n}»`, `to “${n}”`) : tr(`до рынка «${n}»`, `to market “${n}”`),
+  hospital: (n) =>
+    HOSPITAL_NAME.test(n) ? tr(`до «${n}»`, `to “${n}”`) : tr(`до больницы «${n}»`, `to hospital “${n}”`),
 };
 
 // ───── layer data: loaded once per page, lazily when first needed; failures are ignored (retried next time) ─────
@@ -218,6 +222,7 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
     school: geo?.nearest_school,
     mall: geo?.nearest_mall,
     market: geo?.nearest_market,
+    hospital: geo?.nearest_hospital,
   };
   const showMetroLabels = zoom >= METRO_LABELS_ZOOM;
   const muted = prefs.mode === 'roads';
