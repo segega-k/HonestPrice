@@ -100,6 +100,8 @@ Everything the backend filled in itself is listed in `derived_fields` (possible 
 - `explanation`: `base_usd` and `factors[]` (`feature`, `label`, `value`, `impact_usd`);
 - `location`, `derived_fields`, `model_version`, `currency_rate`.
 
+Map modes (frontend only, nothing is sent to the backend or the model): "Standard" (OSM), "Roads" — live traffic from Yandex Maps on a Yandex map (JavaScript API 2.1; needs `VITE_YANDEX_MAPS_API_KEY`, without it the map is greyed out with a notice), "Building years" (Age Tashkent). Average congestion by time of day around a building is not available: the Yandex API gives only rendered traffic and the city-wide score.
+
 Error codes: `400` — invalid data, `422` — point outside Tashkent, `429` — too many requests, `502` — the ML service returned a response that breaks the contract (see §4), `503` — the ML service is unavailable.
 
 ## 4. ML service and model
@@ -169,5 +171,4 @@ Accuracy (5-fold CV, the ML team's report): apartments — median error 10.5%, h
 
 ## 6. Open questions
 - [ ] Geocoder: Nominatim (free) or Yandex (more accurate, needs a key).
-- [ ] Traffic: there is no open data on Tashkent road congestion (TomTom Traffic does not cover Uzbekistan); Yandex has live traffic but needs a key and its own map. Now the "Roads" mode shows OSM road classes.
 - [ ] Points outside the 13 districts: refuse (as now) or accept with a warning.
