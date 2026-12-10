@@ -33,6 +33,7 @@ export interface FormState {
   balcony: string;
   has_parking: string;
   has_elevator: string;
+  is_first_line: string; // houses only
   /** Free text about the property; the model reads listing texts. */
   description: string;
   offered_amount: string;
@@ -59,6 +60,7 @@ export const EMPTY_FORM: FormState = {
   balcony: '',
   has_parking: '',
   has_elevator: '',
+  is_first_line: '',
   description: '',
   offered_amount: '',
   offered_currency: 'USD',
@@ -94,6 +96,7 @@ export function toRequest(f: FormState, location: LatLon): EstimateRequest {
     balcony: isFlat ? str(f.balcony) : null,
     has_parking: bool(f.has_parking),
     has_elevator: isFlat ? bool(f.has_elevator) : null,
+    is_first_line: isFlat ? null : bool(f.is_first_line),
     description: f.description.trim() || null,
     offered_price: offered ? { amount: offered, currency: f.offered_currency } : null,
   };
@@ -122,6 +125,7 @@ const ADVANCED: (keyof FormState)[] = [
   'year_built',
   'is_new_building',
   'has_elevator',
+  'is_first_line',
   'has_parking',
   'layout',
   'living_area',
@@ -371,7 +375,10 @@ export function ApartmentForm({
               {isFlat && select('is_new_building', tr('Новостройка', 'New building'), yesNo())}
               {isFlat && select('has_elevator', tr('Лифт', 'Elevator'), yesNo())}
             </div>
-            <div className="row">{select('has_parking', tr('Парковка', 'Parking'), yesNo())}</div>
+            <div className="row">
+              {select('has_parking', tr('Парковка', 'Parking'), yesNo())}
+              {!isFlat && select('is_first_line', tr('Первая линия (у дороги)', 'First line (faces a main road)'), yesNo())}
+            </div>
           </fieldset>
           <fieldset>
             <legend>{tr('Планировка и удобства', 'Layout and amenities')}</legend>
