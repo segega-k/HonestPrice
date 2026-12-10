@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import compression from 'compression';
 import { CONTRACT_VERSION } from '../../shared/contract';
 
 export const API_PREFIX = 'api/v1';
@@ -14,6 +15,8 @@ export function configureApp(app: INestApplication) {
   if (process.env.TRUST_PROXY) {
     (app as NestExpressApplication).set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
   }
+  // gzip JSON responses (GET /geo/roads is ~1.5 MB raw)
+  app.use(compression());
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );

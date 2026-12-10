@@ -1,6 +1,7 @@
 import { BadRequestException, UnprocessableEntityException } from '@nestjs/common';
 import type { ModelFeatures, Prediction } from '../../../shared/contract';
 import type { CurrencyService } from '../currency/currency.service';
+import type { BuildingAgeResult, BuildingAgeService } from '../geo/building-age.service';
 import type { GeoService } from '../geo/geo.service';
 import type { GeocoderService, ReverseGeocodeResult } from '../geo/geocoder.service';
 import type { EstimateRequestDto } from './estimate.dto';
@@ -20,21 +21,31 @@ const PREDICTION: Prediction = {
   model_version: 'test-1',
 };
 
-function setup(rev: Partial<ReverseGeocodeResult> = {}, district: GeoService['district'] | null = null) {
+function setup(
+  rev: Partial<ReverseGeocodeResult> = {},
+  district: GeoService['district'] | null = null,
+  age: Partial<BuildingAgeResult> = {},
+) {
   const geo = {
     district: district ?? jest.fn(() => ({ code: 'yunusabad', name: 'Юнусабадский район' })),
     nearestMetro: jest.fn(() => ({ name: 'Юнусабад', distance_m: 781, lat: 41.3668, lon: 69.2923 })),
+    nearestSchool: jest.fn(() => ({ name: 'Школа №1', distance_m: 250, lat: 41.365, lon: 69.29 })),
+    nearestMall: jest.fn(() => null),
+    nearestMajorRoad: jest.fn(() => ({ name: 'проспект Амира Темура', road_class: 'primary', distance_m: 120 })),
     distanceToCenterKm: jest.fn(() => 5.51),
   } as unknown as GeoService;
   const geocoder = {
     reverse: jest.fn(async () => ({ address: 'ул. Тестовая, 1', year_built: null, floors_total: null, ...rev })),
   } as unknown as GeocoderService;
+  const buildingAge = {
+    atPoint: jest.fn(async () => ({ year: null, floors: null, ...age })),
+  } as unknown as BuildingAgeService;
   const currency = {
     usdRate: jest.fn(async () => ({ usd_uzs: RATE, date: '2026-12-10', source: 'cbu' as const })),
   } as unknown as CurrencyService;
   const predict = jest.fn(async (_f: ModelFeatures) => PREDICTION);
   const ml = { predict } as unknown as MlClient;
-  return { service: new EstimateService(geo, geocoder, currency, ml), predict };
+  return { service: new EstimateService(geo, geocoder, buildingAge, currency, ml), predict };
 }
 
 const apartment = (over: Partial<EstimateRequestDto> = {}): EstimateRequestDto =>
@@ -51,7 +62,41 @@ const apartment = (over: Partial<EstimateRequestDto> = {}): EstimateRequestDto =
 const house = (over: Partial<EstimateRequestDto> = {}): EstimateRequestDto =>
   apartment({ property_type: 'house', rooms: 4, total_area: 150, floor: null, floors_total: 2, ...over });
 
+/** Exactly the ModelFeatures keys (shared/contract.ts). Website-only data must never reach the ML service. */
+const MODEL_FEATURE_KEYS = [
+  'balcony',
+  'bathroom_type',
+  'bathrooms_count',
+  'building_type',
+  'dist_center_km',
+  'dist_metro_m',
+  'district',
+  'floor',
+  'floors_total',
+  'furnishing',
+  'has_elevator',
+  'has_parking',
+  'is_new_building',
+  'kitchen_area',
+  'land_area',
+  'lat',
+  'layout',
+  'living_area',
+  'lon',
+  'property_type',
+  'renovation',
+  'rooms',
+  'total_area',
+  'year_built',
+];
+
 describe('EstimateService', () => {
+  it('sends the ML service exactly the ModelFeatures keys, nothing from the website-only geo data', async () => {
+    const { service, predict } = setup({ year_built: 1980, floors_total: 9 }, null, { year: 1975, floors: 5 });
+    await service.estimate(apartment());
+    expect(Object.keys(predict.mock.calls[0][0]).sort()).toEqual(MODEL_FEATURE_KEYS);
+  });
+
   describe('consistency checks', () => {
     it('rejects a studio with rooms != 1', async () => {
       const { service, predict } = setup();
@@ -171,6 +216,26 @@ describe('EstimateService', () => {
       expect(r.location.building.year_built).toBe(recentYear);
     });
 
+    it('prefers the Age Tashkent year over OSM', async () => {
+      const { service, predict } = setup({ year_built: recentYear, floors_total: 5 }, null, { year: 1962, floors: 4 });
+      const r = await service.estimate(apartment());
+      expect(r.derived_fields).toEqual(['year_built', 'is_new_building']);
+      expect(predict.mock.calls[0][0]).toMatchObject({ year_built: 1962, is_new_building: false });
+      expect(r.location.building).toEqual({ year_built: 1962, floors_total: 4, year_source: 'age_tashkent' });
+    });
+
+    it('falls back to OSM tags with year_source osm', async () => {
+      const { service } = setup({ year_built: 1985, floors_total: 9 }, null, { year: null, floors: null });
+      const r = await service.estimate(apartment({ year_built: 1985 }));
+      expect(r.location.building).toEqual({ year_built: 1985, floors_total: 9, year_source: 'osm' });
+    });
+
+    it('takes floors from OSM when Age Tashkent has only the year', async () => {
+      const { service } = setup({ floors_total: 9 }, null, { year: 1975 });
+      const r = await service.estimate(apartment());
+      expect(r.location.building).toEqual({ year_built: 1975, floors_total: 9, year_source: 'age_tashkent' });
+    });
+
     it('derives is_new_building = false for an old building', async () => {
       const { service, predict } = setup();
       const r = await service.estimate(apartment({ year_built: 1975 }));
@@ -183,6 +248,7 @@ describe('EstimateService', () => {
       const r = await service.estimate(apartment({ year_built: 1990, is_new_building: false }));
       expect(r.derived_fields).toEqual([]);
       expect(predict.mock.calls[0][0]).toMatchObject({ year_built: 1990, is_new_building: false });
+      expect(r.location.building).toMatchObject({ year_built: 1990, year_source: null });
     });
 
     it('derives nothing when the year is unknown', async () => {
