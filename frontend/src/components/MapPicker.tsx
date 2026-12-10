@@ -3,7 +3,7 @@ import L from 'leaflet';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   CircleMarker,
   GeoJSON,
@@ -113,6 +113,28 @@ const DISTRICT_STYLE: L.PathOptions = {
   interactive: false,
 };
 
+type DistrictFeature = DistrictsResponse['features'][number];
+
+/** Ray casting on one ring of [lon, lat] points. */
+function inRing(ring: number[][], lon: number, lat: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Is the point inside the district (Polygon / MultiPolygon, holes respected)? */
+export function inDistrict(f: DistrictFeature, p: LatLon): boolean {
+  const g = f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon;
+  const polygons = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  return polygons.some(
+    ([outer, ...holes]) => inRing(outer, p.lon, p.lat) && !holes.some((h) => inRing(h, p.lon, p.lat)),
+  );
+}
+
 /** Major roads (non-interactive), drawn on one canvas: thousands of polylines stay fast. */
 function RoadsLayer() {
   const map = useMap();
@@ -212,11 +234,18 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
     };
   }, [prefs.layers, points]);
 
-  const districtCode = geo?.district?.code ?? null;
-  const district = useMemo(
-    () => districts?.features.find((f) => f.properties.code === districtCode) ?? null,
-    [districts, districtCode],
-  );
+  // The highlighted district. While the address of a new point is being looked up (geo = null), the outline
+  // stays if the new point is in the same district: clicking another house nearby must not make it blink.
+  const [district, setDistrict] = useState<DistrictFeature | null>(null);
+  const lookupCode = geo?.district?.code ?? null;
+  useEffect(() => {
+    if (!districts) return;
+    if (geo) {
+      setDistrict(districts.features.find((f) => f.properties.code === lookupCode) ?? null);
+    } else {
+      setDistrict((d) => (d && value && inDistrict(d, value) ? d : null));
+    }
+  }, [districts, geo, lookupCode, value]);
   const nearestOf: Record<PlaceKind, NearbyPlace | null | undefined> = {
     metro: geo?.nearest_metro,
     school: geo?.nearest_school,
