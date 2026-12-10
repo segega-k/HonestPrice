@@ -1,5 +1,13 @@
-import type { EstimateResponse, GeoLookupResponse, GeoSearchResult, LatLon, OptionsResponse } from '@contract';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  BuildingDataSource,
+  EstimateResponse,
+  GeoLookupResponse,
+  GeoSearchResult,
+  LatLon,
+  OptionsResponse,
+  RoadClass,
+} from '@contract';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError, api, errorMessage, isAbort } from './api';
 import { AddressSearch } from './components/AddressSearch';
 import { ApartmentForm, EMPTY_FORM, type FormState, toRequest } from './components/ApartmentForm';
@@ -7,6 +15,54 @@ import { type MapFocus, MapPicker } from './components/MapPicker';
 import { ResultPanel } from './components/ResultPanel';
 import { distance } from './format';
 import { blockReason, validate } from './validation';
+
+/** Form fields that are prefilled from the building under the map point. */
+const AUTO_FIELDS = ['year_built', 'floors_total'] as const;
+type AutoField = (typeof AUTO_FIELDS)[number];
+/** Per field: where the current value came from, if it was filled automatically (absent = typed by the user / empty). */
+type AutoFilled = Partial<Record<AutoField, BuildingDataSource>>;
+
+/** Hint under a field the app filled in itself (the user can still edit it). */
+const AUTO_HINT = 'Определено автоматически';
+const SOURCE_NAME: Record<BuildingDataSource, string> = {
+  age_tashkent: 'Age Tashkent',
+  osm: 'OpenStreetMap',
+};
+
+/** Building values from the lookup that are safe to put into the form (within the form's limits), else ''. */
+function buildingValues(g: GeoLookupResponse): Record<AutoField, string> {
+  const ok = (v: number | null | undefined, min: number, max: number) =>
+    typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? String(v) : '';
+  const b = g.building;
+  return {
+    year_built: ok(b?.year_built, 1900, 2030),
+    floors_total: ok(b?.floors_total, 1, 60),
+  };
+}
+
+const ROAD_CLASS_TEXT: Record<RoadClass, string> = {
+  motorway: 'автомагистраль',
+  trunk: 'магистраль',
+  primary: 'основная дорога',
+  secondary: 'второстепенная дорога',
+};
+
+/** «м. Чиланзар — 450 м · школа «№ 64» — 300 м · ТЦ «Next» — 1,2 км · магистраль «ул. Бунёдкор» — 120 м». */
+function nearbyText(g: GeoLookupResponse): string {
+  const parts: string[] = [];
+  const m = g.nearest_metro;
+  if (m) parts.push(`м. ${m.name} — ${distance(m.distance_m)}`);
+  const s = g.nearest_school;
+  if (s) parts.push(`${/школ|лице|гимнази/i.test(s.name) ? s.name : `школа «${s.name}»`} — ${distance(s.distance_m)}`);
+  const t = g.nearest_mall;
+  if (t) parts.push(`${/тц|трц|торгов|mall|молл/i.test(t.name) ? t.name : `ТЦ «${t.name}»`} — ${distance(t.distance_m)}`);
+  const r = g.nearest_major_road;
+  if (r) {
+    const cls = ROAD_CLASS_TEXT[r.road_class] ?? 'крупная дорога';
+    parts.push(`${cls}${r.name ? ` «${r.name}»` : ''} — ${distance(r.distance_m)}`);
+  }
+  return parts.join(' · ');
+}
 
 /** Identity of the inputs an estimate was made for (to detect an outdated result). */
 const snapshot = (form: FormState, point: LatLon | null) => JSON.stringify([form, point]);
@@ -19,6 +75,59 @@ export function App() {
   const [geo, setGeo] = useState<GeoLookupResponse | null>(null);
   const [geoError, setGeoError] = useState<{ text: string; outside: boolean } | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [auto, setAuto] = useState<AutoFilled>({});
+  // the lookup callback runs later: read the latest form/auto state through refs
+  const formRef = useRef(form);
+  formRef.current = form;
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
+
+  /**
+   * Puts the building's year / floors into the form. A value typed by the user is never touched;
+   * an auto-filled value is replaced by the new building's one (or cleared if it is unknown there).
+   */
+  const applyBuilding = useCallback((g: GeoLookupResponse) => {
+    const values = buildingValues(g);
+    const source: BuildingDataSource = g.building?.year_source ?? 'osm';
+    const f = formRef.current;
+    const nextForm = { ...f };
+    const nextAuto: AutoFilled = { ...autoRef.current };
+    for (const k of AUTO_FIELDS) {
+      const isAuto = !!nextAuto[k];
+      if (!isAuto && f[k].trim() !== '') continue; // manual value
+      nextForm[k] = values[k];
+      if (values[k]) nextAuto[k] = source;
+      else delete nextAuto[k];
+    }
+    formRef.current = nextForm;
+    autoRef.current = nextAuto;
+    setForm(nextForm);
+    setAuto(nextAuto);
+  }, []);
+
+  /** Form edits by the user: an edited auto-filled field becomes manual. */
+  const onFormChange = useCallback((next: FormState) => {
+    const f = formRef.current;
+    const changed = AUTO_FIELDS.filter((k) => next[k] !== f[k] && autoRef.current[k]);
+    if (changed.length) {
+      setAuto((a) => {
+        const n = { ...a };
+        changed.forEach((k) => delete n[k]);
+        return n;
+      });
+    }
+    formRef.current = next;
+    setForm(next);
+  }, []);
+
+  const autoHints = useMemo(() => {
+    const h: Partial<Record<keyof FormState, string>> = {};
+    for (const k of AUTO_FIELDS) {
+      const src = auto[k];
+      if (src) h[k] = AUTO_HINT;
+    }
+    return h;
+  }, [auto]);
   const [result, setResult] = useState<{ data: EstimateResponse; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -42,12 +151,7 @@ export function App() {
       .lookup(point.lat, point.lon, ctrl.signal)
       .then((g) => {
         setGeo(g);
-        // prefill building data the user hasn't entered yet
-        setForm((f) => ({
-          ...f,
-          floors_total: f.floors_total || (g.building.floors_total?.toString() ?? ''),
-          year_built: f.year_built || (g.building.year_built?.toString() ?? ''),
-        }));
+        applyBuilding(g);
       })
       .catch((e) => {
         if (isAbort(e)) return;
@@ -55,7 +159,7 @@ export function App() {
         setGeoError({ text: errorMessage(e), outside });
       });
     return () => ctrl.abort();
-  }, [point]);
+  }, [point, applyBuilding]);
 
   const onSearchPick = useCallback((r: GeoSearchResult) => {
     const p = { lat: r.lat, lon: r.lon };
@@ -109,9 +213,22 @@ export function App() {
               </div>
               <div className="muted">
                 {geo.district?.name}
-                {geo.nearest_metro && ` · м. ${geo.nearest_metro.name} — ${distance(geo.nearest_metro.distance_m)}`}
-                {` · до центра ${geo.distance_to_center_km.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} км`}
+                {geo.district && ' · '}
+                {`до центра ${geo.distance_to_center_km.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} км`}
               </div>
+              {nearbyText(geo) && <div className="muted geo-nearby">{nearbyText(geo)}</div>}
+              {(geo.building?.year_built != null || geo.building?.floors_total != null) && (
+                <div className="muted geo-building">
+                  {geo.building.year_built != null && (
+                    <>
+                      Год постройки: <b className="geo-year">{geo.building.year_built}</b>
+                      {geo.building.year_source && ` (${SOURCE_NAME[geo.building.year_source]})`}
+                    </>
+                  )}
+                  {geo.building.year_built != null && geo.building.floors_total != null && ' · '}
+                  {geo.building.floors_total != null && `этажей в доме: ${geo.building.floors_total}`}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -126,7 +243,8 @@ export function App() {
           <ApartmentForm
             options={options}
             value={form}
-            onChange={setForm}
+            onChange={onFormChange}
+            hints={autoHints}
             onSubmit={submit}
             errors={errors}
             disabledReason={disabledReason}
