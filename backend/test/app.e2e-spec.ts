@@ -32,32 +32,20 @@ const BUILDING: BuildingFootprint = {
 };
 const TILE = { x: 90763, y: 48969 };
 
-/** Exactly the ModelFeatures keys (shared/contract.ts). */
+/** Exactly the ModelFeatures keys (shared/contract.ts): the columns the ML team's model reads. */
 const MODEL_FEATURE_KEYS = [
-  'balcony',
-  'bathroom_type',
-  'bathrooms_count',
-  'building_type',
-  'dist_center_km',
-  'dist_metro_m',
-  'district',
+  'area_m2',
+  'city',
+  'description',
+  'district_norm',
   'floor',
-  'floors_total',
-  'furnishing',
-  'has_elevator',
-  'has_parking',
-  'is_new_building',
-  'kitchen_area',
-  'land_area',
-  'lat',
-  'layout',
-  'living_area',
-  'lon',
+  'land_area_sotka',
+  'latitude',
+  'longitude',
   'property_type',
-  'renovation',
   'rooms',
-  'total_area',
-  'year_built',
+  'title',
+  'total_floors',
 ];
 
 const IN_CITY = { lat: 41.3668, lon: 69.2923 }; // Yunusobod metro
@@ -271,8 +259,27 @@ describe('HonestPrice API (e2e)', () => {
         location: { district: { code: 'yunusabad' } },
         derived_fields: ['year_built', 'is_new_building'],
       });
-      // the ML request is unchanged: exactly the ModelFeatures keys, no nearest_* / year_source / POI data
-      expect(Object.keys((f.ml.predict.mock.calls.at(-1) as unknown as [object])[0]).sort()).toEqual(MODEL_FEATURE_KEYS);
+      // the ML request: exactly the model's columns; the map data travels inside the description text
+      const sent = (f.ml.predict.mock.calls.at(-1) as unknown as [Record<string, unknown>])[0];
+      expect(Object.keys(sent).sort()).toEqual(MODEL_FEATURE_KEYS);
+      expect(sent).toMatchObject({ city: 'Toshkent', district_norm: 'Юнусабадский район', title: '' });
+      expect(sent.description).toMatch(/Год постройки: \d{4}\. .*Рядом: метро «.+» — [\d,]+ к?м; школа/);
+    });
+
+    it("passes the user's description to the model first", async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/estimate')
+        .send({ ...estimateBody(), description: 'Евроремонт, вид на парк' })
+        .expect(200);
+      const sent = (f.ml.predict.mock.calls.at(-1) as unknown as [{ description: string }])[0];
+      expect(sent.description.startsWith('Евроремонт, вид на парк\n')).toBe(true);
+    });
+
+    it('returns 400 for a too long description', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/estimate')
+        .send({ ...estimateBody(), description: 'x'.repeat(2001) })
+        .expect(400);
     });
 
     it('returns 400 for an invalid body', async () => {

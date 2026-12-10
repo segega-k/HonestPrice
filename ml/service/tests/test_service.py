@@ -79,3 +79,11 @@ def test_health_and_model_report():
     m = client.get("/model").json()
     assert m["sale"]["best_model"] == "LightGBM"
 
+
+def test_factor_keys_match_the_contract():
+    """FACTOR_KEYS in shared/contract.ts lists exactly the groups this service returns."""
+    import re
+
+    ts = (ML_DIR.parent / "shared" / "contract.ts").read_text(encoding="utf-8")
+    block = ts[ts.index("export const FACTOR_KEYS = [") : ts.index("] as const;", ts.index("export const FACTOR_KEYS"))]
+    assert sorted(re.findall(r"'(\w+)'", block)) == sorted(FACTOR_KEYS)
