@@ -1,5 +1,8 @@
 """
-HonestPrice ML service: HTTP wrapper around the ML team's model (contract: shared/contract.ts, ModelFeatures / Prediction).
+HonestPrice ML service: HTTP wrapper around the price models (contract: shared/contract.ts, ModelFeatures / Prediction).
+
+- v1: the ML team's model (ml/models, unchanged);
+- v2: district baseline + LightGBM (ml/v2), trained on the same unchanged dataset.
 
 Run (from ml/):  uvicorn service.app:app --port 8000
 """
@@ -8,17 +11,25 @@ from __future__ import annotations
 import json
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .model import ML_DIR, RUNTIME_FILES, PriceModel, verify_files
+from .model_v2 import RUNTIME_FILES_V2, SUMS_V2_PATH, PriceModelV2
 
-app = FastAPI(title="HonestPrice ML service", version="1.0.0")
+app = FastAPI(title="HonestPrice ML service", version="2.0.0")
 
-_broken = verify_files(RUNTIME_FILES)
+_broken = verify_files(RUNTIME_FILES) + verify_files(RUNTIME_FILES_V2, SUMS_V2_PATH)
 if _broken:
-    raise RuntimeError(f"Delivered ML files were modified, refusing to start: {', '.join(_broken)}")
-model = PriceModel()
+    raise RuntimeError(f"Pinned model files were modified, refusing to start: {', '.join(_broken)}")
+MODELS = {"v1": PriceModel(), "v2": PriceModelV2()}
+model = MODELS["v1"]
+ModelId = Literal["v1", "v2"]
+
+
+def _summary(m: dict) -> dict:
+    """Median error by property type from a metrics report."""
+    return {t: round(m[t]["MedianAPE_%"], 1) for t in ("apartment", "house") if t in m}
 
 
 class ModelFeatures(BaseModel):
@@ -50,11 +61,25 @@ class Prediction(BaseModel):
     base_usd: float
     contributions: list[Contribution]
     model_version: str
+    model_id: ModelId
+    base_scope: Literal["market", "district"]
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model_version": model.version, "model_sha256": model.sha256}
+    return {"status": "ok", "model_version": model.version, "model_sha256": model.sha256,
+            "models": {k: {"version": m.version, "sha256": m.sha256} for k, m in MODELS.items()}}
+
+
+@app.get("/models")
+def models():
+    """The models a request can choose, with their cross-validated median error (%) by property type."""
+    v1 = json.loads((ML_DIR / "metrics.json").read_text(encoding="utf-8"))["sale"]["best_by_property_type"]
+    v2 = json.loads((ML_DIR / "v2" / "metrics_v2.json").read_text(encoding="utf-8"))["v2"]["by_property_type"]
+    return [
+        {"id": "v1", "version": MODELS["v1"].version, "median_error_pct": _summary(v1)},
+        {"id": "v2", "version": MODELS["v2"].version, "median_error_pct": _summary(v2)},
+    ]
 
 
 @app.get("/model")
@@ -64,9 +89,9 @@ def model_info():
 
 
 @app.post("/predict", response_model=Prediction)
-def predict(f: ModelFeatures):
+def predict(f: ModelFeatures, model_id: ModelId = Query("v1", alias="model")):
     try:
-        p = model.predict(f.model_dump())
+        p = MODELS[model_id].predict(f.model_dump())
     except Exception as e:  # noqa: BLE001 - report as a service error, not a crash
         raise HTTPException(status_code=500, detail=f"prediction failed: {e}") from e
     return Prediction(**p.__dict__)

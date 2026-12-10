@@ -45,10 +45,10 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def pinned_hashes() -> dict[str, str]:
-    """ml/MODEL_SHA256SUMS: '<sha256>  <path relative to ml/>' per line."""
+def pinned_hashes(sums: Path = SUMS_PATH) -> dict[str, str]:
+    """A MODEL_SHA256SUMS file: '<sha256>  <path relative to ml/>' per line."""
     out = {}
-    for line in SUMS_PATH.read_text(encoding="utf-8").splitlines():
+    for line in sums.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             digest, name = line.split(maxsplit=1)
@@ -60,9 +60,9 @@ def pinned_hashes() -> dict[str, str]:
 RUNTIME_FILES = ("train.py", "metrics.json", "models/model_sale.joblib")
 
 
-def verify_files(names: tuple[str, ...] | None = None) -> list[str]:
-    """Delivered ML files (all, or only `names`) whose content differs from the pinned hash; empty = intact."""
-    pinned = pinned_hashes()
+def verify_files(names: tuple[str, ...] | None = None, sums: Path = SUMS_PATH) -> list[str]:
+    """Pinned ML files (all, or only `names`) whose content differs from the pinned hash; empty = intact."""
+    pinned = pinned_hashes(sums)
     return [name for name, digest in pinned.items() if (names is None or name in names)
             and (not (ML_DIR / name).exists() or sha256(ML_DIR / name) != digest)]
 
@@ -121,6 +121,17 @@ def factor_of(feature: str, property_type: str) -> str:
     return FEATURE_FACTORS.get(feature, "listing")
 
 
+def usd_contributions(start_log: float, by_factor: dict[str, float]) -> list[dict]:
+    """Log-scale contributions -> USD: apply them one by one, biggest first; each factor gets the price change it
+    causes at that step. The steps add up exactly: exp(start) + sum(impacts) = exp(start + sum(phi))."""
+    cur, out = start_log, []
+    for k, phi in sorted(by_factor.items(), key=lambda kv: -abs(kv[1])):
+        nxt = cur + phi
+        out.append({"feature": k, "impact_usd": math.exp(nxt) - math.exp(cur)})
+        cur = nxt
+    return out
+
+
 @dataclass
 class Prediction:
     price_usd: float
@@ -129,9 +140,13 @@ class Prediction:
     base_usd: float
     contributions: list[dict]
     model_version: str
+    model_id: str = "v1"
+    base_scope: str = "market"  # what base_usd is: the market average (v1) or the district's typical price (v2)
 
 
 class PriceModel:
+    id = "v1"
+
     def __init__(self, path: Path = MODEL_PATH):
         self.bundle = joblib.load(path)
         self.models = self.bundle["models"]
@@ -167,14 +182,8 @@ class PriceModel:
         log_p = self.log_price(X)
         bias, by_factor = self.contributions_log(X, listing.get("property_type", "apartment"))
 
-        # log-scale contributions -> USD: apply them one by one, biggest first; each factor gets the price change
-        # it causes at that step. The steps add up exactly: base + sum(impacts) = exp(bias + sum(phi)).
         base = math.exp(bias)
-        cur, contributions = bias, []
-        for k, phi in sorted(by_factor.items(), key=lambda kv: -abs(kv[1])):
-            nxt = cur + phi
-            contributions.append({"feature": k, "impact_usd": math.exp(nxt) - math.exp(cur)})
-            cur = nxt
+        contributions = usd_contributions(bias, by_factor)
         price = math.exp(log_p)
         return Prediction(
             price_usd=price,
