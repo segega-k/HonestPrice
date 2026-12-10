@@ -4,7 +4,7 @@
 
 | Version | Changes |
 |---|---|
-| v0.12 | model choice: `model: 'v1' \| 'v2'` in the estimate request; model v2 (district baseline, `ml/v2`); `model_id` and `explanation.base_scope` in the response |
+| v0.12 | model choice: `model: 'v1' \| 'v2'` in the estimate request (default `v1`; website names: «Рыночная» / «Районная», Market / Neighbourhood); model v2 = v1 + district model ensemble (`ml/v2`); `model_id` and `explanation.base_scope` in the response |
 | v0.11 | the ML team's model is integrated (`ml/`): `ModelFeatures` = listing columns; everything else from the form and all distances go into the `description` text; "Description" field in the form; explanation factors `FACTOR_KEYS`; house area up to 2000 m² |
 | v0.10 | hospitals layer and nearest hospital (`nearest_hospital`, `/geo/pois?kind=hospital`) |
 | v0.9 | markets layer and nearest market (`nearest_market`, `/geo/pois?kind=market`); more shopping malls |
@@ -57,7 +57,7 @@ The form starts with the "Apartment / House" switch. Required fields, renovation
 | Bathrooms | `bathrooms_count` | 1–5 | no | all |
 | Balcony | `balcony` | none / balcony / loggia | no | apartment |
 | Offered price | `offered_price` | amount + USD/UZS | no | all (not a model input, used for the verdict) |
-| Pricing model | `model` | `v1` (default) / `v2` | no | all (which model estimates; the website remembers the choice) |
+| Pricing model | `model` | `v1` «Рыночная» (default) / `v2` «Районная» | no | all (which model estimates; the website remembers the choice, default `v1`) |
 
 Rules (violation → `400`):
 - studio = 1 room, euro-2 = 2, euro-3 = 3, euro-4 = 4 (the UI sets the room count itself);

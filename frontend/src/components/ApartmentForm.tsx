@@ -73,7 +73,7 @@ export const EMPTY_FORM: FormState = {
 
 const MODEL_KEY = 'honestprice.model';
 
-/** The model chosen last time; v2 (district baseline) when nothing was chosen yet. */
+/** The model chosen last time; «Рыночная» (v1) when nothing was chosen yet. */
 function savedModel(): ModelId {
   try {
     const m = localStorage.getItem(MODEL_KEY);
@@ -81,7 +81,7 @@ function savedModel(): ModelId {
   } catch {
     /* storage unavailable */
   }
-  return 'v2';
+  return 'v1';
 }
 
 function saveModel(m: ModelId) {

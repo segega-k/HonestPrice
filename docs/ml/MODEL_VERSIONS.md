@@ -52,6 +52,8 @@ The website estimates apartments and houses; the model knows plots too, but with
 
 ## Model v2 — v1 + district model ensemble (`ml/v2`)
 
+On the website the two models are «Рыночная» / Market (v1, the default) and «Районная» / Neighbourhood (v2).
+
 v2 averages two models that make different mistakes:
 
 ```
