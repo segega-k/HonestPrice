@@ -1,9 +1,9 @@
-import type { DistrictsResponse, LatLon, LocationInfo, MetroStation } from '@contract';
+import type { DistrictsResponse, LatLon, LocationInfo, MapPoint, NearbyPlace, RoadsResponse } from '@contract';
 import L from 'leaflet';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   CircleMarker,
   GeoJSON,
@@ -17,6 +17,17 @@ import {
 } from 'react-leaflet';
 import { api } from '../api';
 import { distance } from '../format';
+import { BuildingYearsLayer } from './BuildingYearsLayer';
+import {
+  MapFilters,
+  type MapPrefs,
+  PLACE_KINDS,
+  PLACE_LAYERS,
+  type PlaceKind,
+  ROAD_STYLE,
+  loadPrefs,
+  savePrefs,
+} from './MapFilters';
 
 // Leaflet's default icon paths break under bundlers — set them explicitly.
 const icon = L.icon({
@@ -33,11 +44,59 @@ const TASHKENT_BOUNDS: [[number, number], [number, number]] = [
   [41.5, 69.55],
 ];
 const INITIAL_ZOOM = 12;
-const METRO_MIN_ZOOM = 12; // stations are shown from this zoom
+const POINTS_MIN_ZOOM = 12; // metro / schools / malls are shown from this zoom
 const METRO_LABELS_ZOOM = 15; // station names are always visible from this zoom
 const FOCUS_ZOOM = 16;
 
-const METRO_STYLE: L.PathOptions = { color: '#fff', weight: 1.5, fillColor: '#d6336c', fillOpacity: 1 };
+const OSM_TILES = {
+  url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  subdomains: 'abc',
+};
+
+const placeStyle = (kind: PlaceKind): L.PathOptions => ({
+  color: '#fff',
+  weight: 1.5,
+  fillColor: PLACE_LAYERS[kind].color,
+  fillOpacity: 1,
+});
+const lineStyle = (kind: PlaceKind): L.PathOptions => ({
+  color: PLACE_LAYERS[kind].color,
+  weight: 2.5,
+  dashArray: '6 6',
+  interactive: false,
+});
+/** «до м. Чиланзар», «до школы №64», «до ТЦ Next». */
+const NEAREST_TEXT: Record<PlaceKind, (name: string) => string> = {
+  metro: (n) => `до м. ${n}`,
+  school: (n) => (/школ|лице|гимнази/i.test(n) ? `до «${n}»` : `до школы «${n}»`),
+  mall: (n) => (/тц|трц|торгов|mall|молл/i.test(n) ? `до «${n}»` : `до ТЦ «${n}»`),
+};
+
+// ───── layer data: loaded once per page, lazily when first needed; failures are ignored (retried next time) ─────
+const pointsCache: Partial<Record<PlaceKind, Promise<MapPoint[]>>> = {};
+function loadPoints(kind: PlaceKind): Promise<MapPoint[]> {
+  if (!pointsCache[kind]) {
+    const req = kind === 'metro' ? api.metro() : api.pois(kind);
+    pointsCache[kind] = req
+      .then((r) =>
+        Array.isArray(r) ? r.filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon)) : [],
+      )
+      .catch((e) => {
+        delete pointsCache[kind];
+        throw e;
+      });
+  }
+  return pointsCache[kind]!;
+}
+let roadsCache: Promise<RoadsResponse> | null = null;
+function loadRoads(): Promise<RoadsResponse> {
+  roadsCache ??= api.roads().catch((e) => {
+    roadsCache = null;
+    throw e;
+  });
+  return roadsCache;
+}
 const DISTRICT_STYLE: L.PathOptions = {
   color: '#1f6feb',
   weight: 2,
@@ -45,7 +104,40 @@ const DISTRICT_STYLE: L.PathOptions = {
   fillOpacity: 0.07,
   interactive: false,
 };
-const METRO_LINE_STYLE: L.PathOptions = { color: '#d6336c', weight: 2.5, dashArray: '6 6', interactive: false };
+
+/** Major roads (non-interactive), drawn on one canvas: thousands of polylines stay fast. */
+function RoadsLayer() {
+  const map = useMap();
+  useEffect(() => {
+    let layer: L.GeoJSON | null = null;
+    let alive = true;
+    const renderer = L.canvas({ padding: 0.3 });
+    loadRoads()
+      .then((data) => {
+        if (!alive || data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) return;
+        // thin roads first, so trunks are drawn on top
+        const order = ['secondary', 'primary', 'trunk', 'motorway'];
+        const features = [...data.features]
+          .filter((f) => f?.geometry?.type === 'LineString')
+          .sort((a, b) => order.indexOf(a.properties?.road_class) - order.indexOf(b.properties?.road_class));
+        layer = L.geoJSON({ type: 'FeatureCollection', features } as GeoJSON.FeatureCollection, {
+          renderer,
+          interactive: false,
+          style: (f) => {
+            const st = ROAD_STYLE[f?.properties?.road_class as keyof typeof ROAD_STYLE] ?? ROAD_STYLE.secondary;
+            return { color: st.color, weight: st.weight, opacity: 0.85, lineCap: 'round', lineJoin: 'round' };
+          },
+        } as L.GeoJSONOptions).addTo(map);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      layer?.remove();
+      renderer.remove(); // the renderer's <canvas> stays on the map otherwise
+    };
+  }, [map]);
+  return null;
+}
 
 function MapEvents({ onPick, onZoom }: { onPick: (p: LatLon) => void; onZoom: (z: number) => void }) {
   const map = useMapEvents({
@@ -77,16 +169,18 @@ interface Props {
 
 export function MapPicker({ value, onChange, geo, focus }: Props) {
   const [zoom, setZoom] = useState(INITIAL_ZOOM);
-  const [metro, setMetro] = useState<MetroStation[]>([]);
+  const [points, setPoints] = useState<Partial<Record<PlaceKind, MapPoint[]>>>({});
   const [districts, setDistricts] = useState<DistrictsResponse | null>(null);
+  const [prefs, setPrefs] = useState<MapPrefs>(loadPrefs);
 
-  // reference layers: optional decoration, so failures are ignored
+  const changePrefs = (p: MapPrefs) => {
+    setPrefs(p);
+    savePrefs(p);
+  };
+
+  // district boundaries: always shown for the selected point; optional decoration, so failures are ignored
   useEffect(() => {
     let alive = true;
-    api
-      .metro()
-      .then((m) => alive && Array.isArray(m) && setMetro(m))
-      .catch(() => {});
     api
       .districts()
       .then((d) => alive && d?.type === 'FeatureCollection' && setDistricts(d))
@@ -96,80 +190,124 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
     };
   }, []);
 
+  // point layers are loaded when first switched on
+  useEffect(() => {
+    let alive = true;
+    for (const k of PLACE_KINDS) {
+      if (!prefs.layers[k] || points[k]) continue;
+      loadPoints(k)
+        .then((list) => alive && setPoints((p) => ({ ...p, [k]: list })))
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+    };
+  }, [prefs.layers, points]);
+
   const districtCode = geo?.district?.code ?? null;
   const district = useMemo(
     () => districts?.features.find((f) => f.properties.code === districtCode) ?? null,
     [districts, districtCode],
   );
-  const nearest = geo?.nearest_metro;
-  const hasMetroCoords = nearest && Number.isFinite(nearest.lat) && Number.isFinite(nearest.lon);
-  const showLabels = zoom >= METRO_LABELS_ZOOM;
+  const nearestOf: Record<PlaceKind, NearbyPlace | null | undefined> = {
+    metro: geo?.nearest_metro,
+    school: geo?.nearest_school,
+    mall: geo?.nearest_mall,
+  };
+  const showMetroLabels = zoom >= METRO_LABELS_ZOOM;
+  const muted = prefs.mode === 'roads';
 
   return (
-    <MapContainer
-      center={TASHKENT_CENTER}
-      zoom={INITIAL_ZOOM}
-      minZoom={11}
-      maxBounds={TASHKENT_BOUNDS}
-      className="map"
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      <MapEvents onPick={onChange} onZoom={setZoom} />
-      <FlyTo focus={focus} />
-
-      {district && (
-        // GeoJSON data is not reactive in react-leaflet: remount on district change
-        <GeoJSON key={district.properties.code} data={district} style={DISTRICT_STYLE} interactive={false} />
-      )}
-
-      {value && geo && hasMetroCoords && (
-        <Polyline
-          positions={[
-            [value.lat, value.lon],
-            [nearest.lat, nearest.lon],
-          ]}
-          pathOptions={METRO_LINE_STYLE}
-        >
-          <Tooltip permanent direction="center" className="metro-distance">
-            {distance(nearest.distance_m)} до м. {nearest.name}
-          </Tooltip>
-        </Polyline>
-      )}
-
-      {zoom >= METRO_MIN_ZOOM &&
-        metro.map((s) => (
-          <CircleMarker
-            // Tooltip options are not reactive: remount when labels switch mode
-            key={`${s.name}-${s.lat}-${s.lon}-${showLabels}`}
-            center={[s.lat, s.lon]}
-            radius={zoom >= 14 ? 6 : 4.5}
-            pathOptions={METRO_STYLE}
-            bubblingMouseEvents
-          >
-            <Tooltip direction="top" offset={[0, -4]} permanent={showLabels} className="metro-label">
-              м. {s.name}
-            </Tooltip>
-          </CircleMarker>
-        ))}
-
-      {value && (
-        <Marker
-          position={[value.lat, value.lon]}
-          icon={icon}
-          draggable
-          keyboard
-          alt="Выбранная точка"
-          eventHandlers={{
-            dragend: (e) => {
-              const ll = (e.target as L.Marker).getLatLng();
-              onChange({ lat: ll.lat, lon: ll.lng });
-            },
-          }}
+    <>
+      <MapContainer
+        center={TASHKENT_CENTER}
+        zoom={INITIAL_ZOOM}
+        minZoom={11}
+        maxBounds={TASHKENT_BOUNDS}
+        className="map"
+      >
+        <TileLayer
+          // className is not reactive: remount when the basemap style changes.
+          // «Дороги» uses the same OSM tiles, muted with a CSS filter (CARTO light tiles now require an API key).
+          key={muted ? 'muted' : 'normal'}
+          className={muted ? 'base-tiles muted' : 'base-tiles'}
+          attribution={OSM_TILES.attribution}
+          url={OSM_TILES.url}
+          subdomains={OSM_TILES.subdomains}
         />
-      )}
-    </MapContainer>
+        {prefs.mode === 'years' && <BuildingYearsLayer />}
+        {prefs.mode === 'roads' && <RoadsLayer />}
+        <MapEvents onPick={onChange} onZoom={setZoom} />
+        <FlyTo focus={focus} />
+
+        {district && (
+          // GeoJSON data is not reactive in react-leaflet: remount on district change
+          <GeoJSON key={district.properties.code} data={district} style={DISTRICT_STYLE} interactive={false} />
+        )}
+
+        {value &&
+          PLACE_KINDS.map((k) => {
+            const n = nearestOf[k];
+            if (!prefs.layers[k] || !n || !Number.isFinite(n.lat) || !Number.isFinite(n.lon)) return null;
+            return (
+              <Fragment key={`line-${k}`}>
+                <Polyline
+                  positions={[
+                    [value.lat, value.lon],
+                    [n.lat, n.lon],
+                  ]}
+                  pathOptions={lineStyle(k)}
+                />
+                {/* label at the place's end of the line: labels of short lines don't pile up at the point */}
+                <CircleMarker center={[n.lat, n.lon]} radius={0} pathOptions={{ opacity: 0, interactive: false }}>
+                  <Tooltip permanent direction="top" offset={[0, -6]} className={`nearest-distance nearest-${k}`}>
+                    {distance(n.distance_m)} {NEAREST_TEXT[k](n.name)}
+                  </Tooltip>
+                </CircleMarker>
+              </Fragment>
+            );
+          })}
+
+        {zoom >= POINTS_MIN_ZOOM &&
+          PLACE_KINDS.map(
+            (k) =>
+              prefs.layers[k] &&
+              points[k]?.map((s) => {
+                const permanent = k === 'metro' && showMetroLabels;
+                return (
+                  <CircleMarker
+                    // Tooltip options are not reactive: remount when labels switch mode
+                    key={`${k}-${s.name}-${s.lat}-${s.lon}-${permanent}`}
+                    center={[s.lat, s.lon]}
+                    radius={k === 'metro' ? (zoom >= 14 ? 6 : 4.5) : zoom >= 15 ? 5 : 3.5}
+                    pathOptions={placeStyle(k)}
+                    bubblingMouseEvents
+                  >
+                    <Tooltip direction="top" offset={[0, -4]} permanent={permanent} className={`place-label place-${k}`}>
+                      {k === 'metro' ? `м. ${s.name}` : s.name}
+                    </Tooltip>
+                  </CircleMarker>
+                );
+              }),
+          )}
+
+        {value && (
+          <Marker
+            position={[value.lat, value.lon]}
+            icon={icon}
+            draggable
+            keyboard
+            alt="Выбранная точка"
+            eventHandlers={{
+              dragend: (e) => {
+                const ll = (e.target as L.Marker).getLatLng();
+                onChange({ lat: ll.lat, lon: ll.lng });
+              },
+            }}
+          />
+        )}
+      </MapContainer>
+      <MapFilters prefs={prefs} onChange={changePrefs} zoom={zoom} />
+    </>
   );
 }
