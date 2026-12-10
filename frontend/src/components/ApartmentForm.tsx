@@ -93,19 +93,20 @@ function saveModel(m: ModelId) {
 }
 
 /** What each model does, and its cross-validated median error (ml/metrics.json, ml/v2/metrics_v2.json). */
+/** Plain-language names and one-line descriptions of the pricing models (v1 / v2). */
 const MODEL_INFO: Record<ModelId, { name: [string, string]; hint: [string, string] }> = {
   v1: {
-    name: ['v1 · от средней по рынку', 'v1 · from the market average'],
+    name: ['Рыночная', 'Market'],
     hint: [
-      'Модель ML-команды: считает от средней цены всех объявлений. Ошибка: квартиры ~10,5%, дома ~22,7%.',
-      "The ML team's model: starts from the average of all listings. Error: apartments ~10.5%, houses ~22.7%.",
+      'Сравнивает ваше жильё со всеми объявлениями о продаже и показывает, насколько оно дороже или дешевле среднего по рынку.',
+      'Compares your property with all sale listings and shows how much more or less it is worth than the market average.',
     ],
   },
   v2: {
-    name: ['v2 · ансамбль с районом', 'v2 · ensemble with district'],
+    name: ['Районная', 'Neighbourhood'],
     hint: [
-      'Среднее модели ML-команды и районной модели (от типичной цены такого жилья в районе). Точнее v1. Ошибка: квартиры ~10,4%, дома ~21,9%.',
-      'The average of the ML team\'s model and a district model (from the typical price of such a property in its district). More accurate than v1. Error: apartments ~10.4%, houses ~21.9%.',
+      'Сначала смотрит, сколько обычно стоит такое жильё в вашем районе, а затем уточняет цену по его особенностям — обычно чуть точнее.',
+      'First looks at what such a property usually costs in your area, then adjusts the price for its features — usually a bit more accurate.',
     ],
   },
 };
