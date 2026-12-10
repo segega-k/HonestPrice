@@ -196,6 +196,49 @@ describe('EstimateService', () => {
       expect(r.location.nearest_metro).toEqual({ name: 'Юнусабад', distance_m: 781, lat: 41.3668, lon: 69.2923 });
     });
 
+    it('sums what the form does not ask about into «Прочие факторы», last, keeping the total', async () => {
+      const { service, predict } = setup();
+      predict.mockResolvedValueOnce({
+        ...PREDICTION,
+        contributions: [
+          { feature: 'area', impact_usd: 9000 },
+          { feature: 'listing', impact_usd: 2500 },
+          { feature: 'urgent', impact_usd: -1000 },
+          { feature: 'first_line', impact_usd: 400 },
+          { feature: 'district', impact_usd: 2100 },
+        ],
+      });
+      const r = await service.estimate(apartment());
+      expect(r.explanation.factors.map((f) => f.feature)).toEqual(['area', 'district', 'other']);
+      expect(r.explanation.factors.at(-1)).toEqual({ feature: 'other', label: 'Прочие факторы', value: '', impact_usd: 1900 });
+      const sum = r.explanation.base_usd + r.explanation.factors.reduce((t, f) => t + f.impact_usd, 0);
+      expect(sum).toBe(r.estimate.price_usd);
+    });
+
+    it('shows first line for a house and new building only for an apartment', async () => {
+      const contributions: Prediction['contributions'] = [
+        { feature: 'first_line', impact_usd: 6000 },
+        { feature: 'new_building', impact_usd: 7000 },
+      ];
+      const h = setup();
+      h.predict.mockResolvedValueOnce({ ...PREDICTION, contributions });
+      const rh = await h.service.estimate(house({ is_first_line: true }));
+      expect(rh.explanation.factors.map((f) => [f.feature, f.value])).toEqual([
+        ['first_line', 'Да'],
+        ['other', ''],
+      ]);
+      const a = setup();
+      a.predict.mockResolvedValueOnce({ ...PREDICTION, contributions });
+      const ra = await a.service.estimate(apartment());
+      expect(ra.explanation.factors.map((f) => f.feature)).toEqual(['new_building', 'other']);
+    });
+
+    it('has no «Прочие факторы» when every factor is about the form', async () => {
+      const { service } = setup();
+      const r = await service.estimate(apartment());
+      expect(r.explanation.factors.some((f) => f.feature === 'other')).toBe(false);
+    });
+
     it('converts an offered price in UZS and flags it above market', async () => {
       const { service } = setup();
       const r = await service.estimate(apartment({ offered_price: { amount: 90000 * RATE, currency: 'UZS' } }));

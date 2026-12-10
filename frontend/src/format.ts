@@ -39,6 +39,7 @@ export const FIELD_LABELS: Record<string, string> = {
   year_built: 'Год постройки',
   is_new_building: 'Новостройка',
   has_elevator: 'Лифт',
+  is_first_line: 'Первая линия',
   has_parking: 'Парковка',
   renovation: 'Ремонт',
   furnishing: 'Мебель',
@@ -55,6 +56,7 @@ export const FIELD_LABELS: Record<string, string> = {
   urgent: 'Срочная продажа',
   first_line: 'Первая линия',
   listing: 'Описание',
+  other: 'Прочие факторы',
 };
 
 /** English names for request / model field codes. */
@@ -78,6 +80,7 @@ const FIELD_LABELS_EN: Record<string, string> = {
   year_built: 'Year built',
   is_new_building: 'New building',
   has_elevator: 'Elevator',
+  is_first_line: 'First line',
   has_parking: 'Parking',
   renovation: 'Renovation',
   furnishing: 'Furniture',
@@ -93,6 +96,7 @@ const FIELD_LABELS_EN: Record<string, string> = {
   urgent: 'Urgent sale',
   first_line: 'First line',
   listing: 'Description',
+  other: 'Other factors',
 };
 
 export const fieldLabel = (code: string) =>

@@ -250,6 +250,7 @@ export interface EstimateRequest {
   balcony?: BalconyType | null; // apartments only
   has_parking?: boolean | null;
   has_elevator?: boolean | null; // apartments only
+  is_first_line?: boolean | null; // houses only — «первая линия»: the house faces a main road
 
   /**
    * Optional free text about the property, up to DESCRIPTION_MAX_LENGTH characters. The model was trained on
@@ -263,8 +264,14 @@ export interface EstimateRequest {
 
 export const DESCRIPTION_MAX_LENGTH = 2000;
 
+/**
+ * Explanation factors shown to the user. Factors about things the form does not ask (urgent sale, the text
+ * itself, first line for an apartment, new building for a house) are summed into one 'other' factor.
+ */
+export type ShownFactor = FactorKey | 'other';
+
 export interface Factor {
-  feature: FactorKey; // machine name, e.g. "area", "location"
+  feature: ShownFactor; // machine name, e.g. "area", "location"; 'other' = «Прочие факторы», always last
   label: string; // Russian label, e.g. "Общая площадь"
   value: string; // formatted value, e.g. "65 м²", "Юнусабадский район"
   impact_usd: number; // signed contribution to the sale price, USD

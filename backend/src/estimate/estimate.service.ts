@@ -5,6 +5,7 @@ import {
   type EstimateResponse,
   type Factor,
   type FactorKey,
+  type PropertyType,
   type Verdict,
 } from '../../../shared/contract';
 import { CurrencyService } from '../currency/currency.service';
@@ -12,9 +13,9 @@ import { BuildingAgeService } from '../geo/building-age.service';
 import { locationInfo } from '../geo/geo.controller';
 import { GeoService } from '../geo/geo.service';
 import { GeocoderService } from '../geo/geocoder.service';
-import { FACTOR_LABELS, LABELS } from '../options/labels';
+import { FACTOR_LABELS, LABELS, OTHER_FACTOR_LABEL } from '../options/labels';
 import type { EstimateRequestDto } from './estimate.dto';
-import { type ListingFacts, MODEL_TEXT_FLAGS, distanceText, listingText } from './listing-text';
+import { type ListingFacts, distanceText, listingText } from './listing-text';
 import { MlClient, type ModelFeatures } from './ml.client';
 
 const NEW_BUILDING_MAX_AGE = 5;
@@ -89,14 +90,25 @@ export class EstimateService {
       };
     }
 
-    const factors: Factor[] = p.contributions
-      .map((c) => ({
+    // what the user was asked about is shown factor by factor; the rest is summed into «Прочие факторы»
+    let other = 0;
+    const factors: Factor[] = [];
+    for (const c of p.contributions) {
+      if (!isShown(c.feature, req.property_type)) {
+        other += c.impact_usd;
+        continue;
+      }
+      factors.push({
         feature: c.feature,
         label: FACTOR_LABELS[c.feature] ?? c.feature,
         value: factorValue(c.feature, facts, features),
         impact_usd: Math.round(c.impact_usd * 10) / 10,
-      }))
-      .sort((a, b) => Math.abs(b.impact_usd) - Math.abs(a.impact_usd));
+      });
+    }
+    factors.sort((a, b) => Math.abs(b.impact_usd) - Math.abs(a.impact_usd));
+    if (p.contributions.some((c) => !isShown(c.feature, req.property_type))) {
+      factors.push({ feature: 'other', label: OTHER_FACTOR_LABEL, value: '', impact_usd: Math.round(other * 10) / 10 });
+    }
 
     return {
       contract_version: CONTRACT_VERSION,
@@ -141,10 +153,27 @@ export class EstimateService {
   }
 }
 
+/**
+ * Factors about what the form asks the user. The others — urgent sale and the text itself (length, typical photo
+ * count), first line for an apartment, new building for a house — come from the listing text the backend writes
+ * and are shown together as «Прочие факторы».
+ */
+export function isShown(key: FactorKey, type: PropertyType): boolean {
+  switch (key) {
+    case 'urgent':
+    case 'listing':
+      return false;
+    case 'first_line':
+      return type === 'house';
+    case 'new_building':
+      return type === 'apartment';
+    default:
+      return true;
+  }
+}
+
 const YES_NO = (v: boolean | null | undefined) => (v == null ? 'не указано' : v ? 'Да' : 'Нет');
 const NOT_SET = 'не указано';
-const mentioned = (flag: keyof typeof MODEL_TEXT_FLAGS, text: string) =>
-  MODEL_TEXT_FLAGS[flag].test(text.toLowerCase()) ? 'упомянуто в описании' : 'нет';
 
 /** Human value of an explanation factor: what the user / the map gave for it. */
 export function factorValue(key: FactorKey, facts: ListingFacts, f: ModelFeatures): string {
@@ -175,12 +204,8 @@ export function factorValue(key: FactorKey, facts: ListingFacts, f: ModelFeature
       return YES_NO(r.has_parking);
     case 'metro':
       return loc.nearest_metro ? `м. ${loc.nearest_metro.name} — ${distanceText(loc.nearest_metro.distance_m)}` : NOT_SET;
-    case 'urgent':
-      return mentioned('urgent', f.description);
     case 'first_line':
-      return mentioned('first_line', f.description);
-    case 'listing':
-      return `${f.description.length} символов`;
+      return YES_NO(r.is_first_line);
     default:
       return NOT_SET;
   }
