@@ -2,19 +2,22 @@
 Model v2 features: a district baseline + the listing's deviation from it.
 
 v1 (the ML team's model, ml/train.py) predicts log(price) from scratch, starting at the average over all listings.
-v2 starts from what a property of this type and size typically costs in its district and learns how this listing
-differs from that:
+v2 starts from what a property of this type typically costs in its district and learns how this listing
+differs from that — including its size:
 
     log(price) = log(baseline) + residual
-    baseline   = apartment: typical price per m² of apartments in this district × area
-                 house:     typical price of a house in this district (house prices follow the plot and
-                            the house together, a price per m² of the house alone is a poor anchor)
+    baseline   = typical (median) price of an apartment / a house in this district
+
+The area is NOT multiplied into the baseline: the model learns how the price grows with the area (and that the
+price per m² falls for big flats) instead of a fixed «price per m² × area». The district's price per m² is a
+feature, so the model knows how expensive a square metre is there.
 
 - The baseline is a median per (property type, district), shrunk towards the city and the whole dataset when a
   district has few listings (Bektemir has 7 apartments), so it never rests on a handful of ads.
-- Both choices (houses without per-m², SHRINK = 30) were picked on the same 5-fold CV as v1 among 4 variants.
-- Distance to the center is relative to the district's typical distance: the district already carries how far
-  from the center it is, the model only sees whether this listing is closer or farther than usual there.
+- The choices (no area in the baseline, SHRINK = 30, absolute coordinates for the micro-location next to the
+  district-relative distance) were picked on the same 5-fold CV as v1.
+- Distance to the center is relative to the district's typical distance: the district already carries its share
+  of the distance effect, the model only sees whether this listing is closer or farther than usual in its district.
 - "Urgent" is not a feature (it says something about the seller, not the property).
 - Keyword patterns are cleaner than v1's (a bare «ремонт» also matched «требует ремонта»), and their direction
   is fixed by monotone constraints: renovation / furniture / parking / metro / first line can only raise the
@@ -76,9 +79,8 @@ def base_columns(df: pd.DataFrame) -> pd.DataFrame:
     out["district_any"] = (_col(df, "district_norm").fillna(_col(df, "district")).fillna("unknown").astype(str))
     area = pd.to_numeric(_col(df, "area_m2"), errors="coerce")
     land = pd.to_numeric(_col(df, "land_area_sotka"), errors="coerce") * 100  # 1 sotka = 100 m²
-    size = area.where(area > 0, land.where(land > 0))
-    # houses: the baseline is the typical house price of the district, not a price per m²
-    out["size_m2"] = size.where(out["property_type"] != "house")
+    # size: only for the district's price per m² (a feature); the baseline itself is the typical price, not × area
+    out["size_m2"] = area.where(area > 0, land.where(land > 0))
     lat = pd.to_numeric(_col(df, "latitude"), errors="coerce")
     lon = pd.to_numeric(_col(df, "longitude"), errors="coerce")
     out["dist_center_km"] = haversine_km(lat, lon, *TASHKENT_CENTER)
@@ -127,12 +129,9 @@ class DistrictBaseline:
         return pd.Series(out, index=b.index, dtype=float)
 
     def transform(self, b: pd.DataFrame) -> pd.DataFrame:
-        log_ppm = self._lookup(b, "log_ppm")
-        by_size = log_ppm + np.log(b["size_m2"])
         return pd.DataFrame({
-            "base_log_ppm": log_ppm,
-            # size known: typical price per m² × size; otherwise the typical price of the group
-            "base_log_price": by_size.where(b["size_m2"].notna(), self._lookup(b, "log_price")),
+            "base_log_ppm": self._lookup(b, "log_ppm"),
+            "base_log_price": self._lookup(b, "log_price"),  # typical price of this type in the district
             "dist_median": self._lookup(b, "dist_center_km"),
         }, index=b.index)
 
