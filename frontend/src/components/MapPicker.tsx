@@ -16,6 +16,7 @@ import {
   useMapEvents,
 } from 'react-leaflet';
 import { api } from '../api';
+import { tr } from '../i18n';
 import { distance } from '../format';
 import { BuildingYearsLayer } from './BuildingYearsLayer';
 import {
@@ -68,10 +69,12 @@ const lineStyle = (kind: PlaceKind): L.PathOptions => ({
 });
 /** «до м. Чиланзар», «до школы №64», «до ТЦ Next». */
 const NEAREST_TEXT: Record<PlaceKind, (name: string) => string> = {
-  metro: (n) => `до м. ${n}`,
-  school: (n) => (/школ|лице|гимнази/i.test(n) ? `до «${n}»` : `до школы «${n}»`),
-  mall: (n) => (/тц|трц|торгов|mall|молл/i.test(n) ? `до «${n}»` : `до ТЦ «${n}»`),
-  market: (n) => (/рын|базар|bozor|bazaar|market/i.test(n) ? `до «${n}»` : `до рынка «${n}»`),
+  metro: (n) => tr(`до м. ${n}`, `to metro ${n}`),
+  school: (n) =>
+    /школ|лице|гимнази|school/i.test(n) ? tr(`до «${n}»`, `to “${n}”`) : tr(`до школы «${n}»`, `to school “${n}”`),
+  mall: (n) => (/тц|трц|торгов|mall|молл/i.test(n) ? tr(`до «${n}»`, `to “${n}”`) : tr(`до ТЦ «${n}»`, `to mall “${n}”`)),
+  market: (n) =>
+    /рын|базар|bozor|bazaar|market/i.test(n) ? tr(`до «${n}»`, `to “${n}”`) : tr(`до рынка «${n}»`, `to market “${n}”`),
 };
 
 // ───── layer data: loaded once per page, lazily when first needed; failures are ignored (retried next time) ─────
@@ -286,7 +289,7 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
                     bubblingMouseEvents
                   >
                     <Tooltip direction="top" offset={[0, -4]} permanent={permanent} className={`place-label place-${k}`}>
-                      {k === 'metro' ? `м. ${s.name}` : s.name}
+                      {k === 'metro' ? `${tr('м.', 'metro')} ${s.name}` : s.name}
                     </Tooltip>
                   </CircleMarker>
                 );
@@ -299,7 +302,7 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
             icon={icon}
             draggable
             keyboard
-            alt="Выбранная точка"
+            alt={tr('Выбранная точка', 'Selected point')}
             eventHandlers={{
               dragend: (e) => {
                 const ll = (e.target as L.Marker).getLatLng();

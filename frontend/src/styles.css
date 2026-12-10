@@ -24,7 +24,7 @@ h3 { margin: 20px 0 4px; }
   background: var(--card); border-radius: 10px; padding: 10px 14px;
   box-shadow: 0 2px 12px rgb(0 0 0 / 0.15);
 }
-.right { overflow-y: auto; padding: 20px 24px; background: var(--card); border-left: 1px solid var(--line); }
+.right { display: flex; flex-direction: column; overflow-y: auto; padding: 20px 24px; background: var(--card); border-left: 1px solid var(--line); }
 header { margin-bottom: 12px; }
 
 .form fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; padding: 8px 12px 12px; }
@@ -223,3 +223,8 @@ header { margin-bottom: 12px; }
   .search { left: 52px; right: 10px; }
   .map-filters { left: 52px; top: 56px; width: 200px; max-height: calc(100% - 150px); }
 }
+
+/* ── interface language switcher (bottom of the form panel) ── */
+.lang-switch { margin-top: auto; padding-top: 24px; display: flex; justify-content: center; }
+.segmented.small { width: 220px; margin-bottom: 0; }
+.segmented.small button { padding: 6px; font-size: 13px; }
