@@ -31,6 +31,7 @@ function setup(
     nearestMetro: jest.fn(() => ({ name: 'Юнусабад', distance_m: 781, lat: 41.3668, lon: 69.2923 })),
     nearestSchool: jest.fn(() => ({ name: 'Школа №1', distance_m: 250, lat: 41.365, lon: 69.29 })),
     nearestMall: jest.fn(() => null),
+    nearestMarket: jest.fn(() => null),
     nearestMajorRoad: jest.fn(() => ({ name: 'проспект Амира Темура', road_class: 'primary', distance_m: 120 })),
     distanceToCenterKm: jest.fn(() => 5.51),
   } as unknown as GeoService;

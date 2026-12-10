@@ -149,6 +149,7 @@ describe('HonestPrice API (e2e)', () => {
         nearest_metro: { name: expect.any(String), distance_m: expect.any(Number), lat: expect.any(Number), lon: expect.any(Number) },
         nearest_school: { name: expect.any(String), distance_m: expect.any(Number), lat: expect.any(Number), lon: expect.any(Number) },
         nearest_mall: { name: expect.any(String), distance_m: expect.any(Number), lat: expect.any(Number), lon: expect.any(Number) },
+        nearest_market: { name: expect.any(String), distance_m: expect.any(Number), lat: expect.any(Number), lon: expect.any(Number) },
         nearest_major_road: { name: expect.anything(), road_class: expect.any(String), distance_m: expect.any(Number) },
         building: { year_built: 1962, floors_total: 9, year_source: 'age_tashkent' },
       });
@@ -201,7 +202,7 @@ describe('HonestPrice API (e2e)', () => {
   });
 
   describe('GET /api/v1/geo/pois', () => {
-    it.each(['school', 'mall'])('returns %s points', async (kind) => {
+    it.each(['school', 'mall', 'market'])('returns %s points', async (kind) => {
       const res = await request(app.getHttpServer()).get('/api/v1/geo/pois').query({ kind }).expect(200);
       expect(res.body.length).toBeGreaterThan(10);
       expect(res.body[0]).toEqual({ name: expect.any(String), lat: expect.any(Number), lon: expect.any(Number) });

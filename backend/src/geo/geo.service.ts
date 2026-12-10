@@ -21,7 +21,7 @@ interface MetroStationRef {
   lat: number;
   lon: number;
 }
-/** Entry of data/reference/schools.json and malls.json. */
+/** Entry of data/reference/schools.json, malls.json and markets.json. */
 interface PoiRef {
   osm_id: string;
   name: string;
@@ -76,7 +76,7 @@ export class GeoService implements OnModuleInit {
   private metro: MetroStationRef[] = [];
   private districts: DistrictShape[] = [];
   private metroResponse: MetroStationsResponse = [];
-  private pois: Record<PoiKind, MapPoint[]> = { school: [], mall: [] };
+  private pois: Record<PoiKind, MapPoint[]> = { school: [], mall: [], market: [] };
   private roadIndex = new RoadIndex([]);
   private roadsJson = '{"type":"FeatureCollection","features":[]}';
   private districtsResponse: DistrictsResponse = { type: 'FeatureCollection', features: [] };
@@ -117,7 +117,7 @@ export class GeoService implements OnModuleInit {
         lat: p.lat,
         lon: p.lon,
       }));
-    this.pois = { school: loadPois('schools.json'), mall: loadPois('malls.json') };
+    this.pois = { school: loadPois('schools.json'), mall: loadPois('malls.json'), market: loadPois('markets.json') };
     const roadsRaw = readFileSync(resolve(dir, 'roads.geojson'), 'utf-8');
     const roads = JSON.parse(roadsRaw) as RoadsResponse;
     this.roadIndex = new RoadIndex(roads.features);
@@ -125,7 +125,7 @@ export class GeoService implements OnModuleInit {
     this.roadsJson = JSON.stringify(roads);
     this.log.log(
       `Loaded ${this.metro.length} metro stations, ${this.districts.length} districts, ` +
-        `${this.pois.school.length} schools, ${this.pois.mall.length} malls, ` +
+        `${this.pois.school.length} schools, ${this.pois.mall.length} malls, ${this.pois.market.length} markets, ` +
         `${roads.features.length} roads (${this.roadIndex.segmentCount} segments) from ${dir}`,
     );
   }
@@ -154,6 +154,10 @@ export class GeoService implements OnModuleInit {
 
   nearestMall(lat: number, lon: number): NearbyPlace | null {
     return nearest(this.pois.mall, lat, lon);
+  }
+
+  nearestMarket(lat: number, lon: number): NearbyPlace | null {
+    return nearest(this.pois.market, lat, lon);
   }
 
   /** Closest major road (trunk/primary/secondary), straight-line distance to the road line. */

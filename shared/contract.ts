@@ -10,7 +10,7 @@
  * React app (Vite) and the NestJS backend, so it must not import anything.
  */
 
-export const CONTRACT_VERSION = '0.8.0';
+export const CONTRACT_VERSION = '0.9.0';
 
 /** Market: SALE of residential property in Tashkent. All prices are total sale prices in USD. */
 
@@ -93,7 +93,8 @@ export interface LocationInfo {
   district: { code: DistrictCode; name: string } | null; // null = outside Tashkent city
   nearest_metro: NearbyPlace | null;
   nearest_school: NearbyPlace | null; // data/reference/schools.json (OSM amenity=school)
-  nearest_mall: NearbyPlace | null; // data/reference/malls.json (OSM shop=mall)
+  nearest_mall: NearbyPlace | null; // data/reference/malls.json (OSM; see scripts/build_reference_data.py)
+  nearest_market: NearbyPlace | null; // data/reference/markets.json (bazaars, OSM amenity=marketplace)
   /** Closest trunk/primary/secondary road (data/reference/roads.geojson), straight-line distance. */
   nearest_major_road: { name: string | null; road_class: RoadClass; distance_m: number } | null;
   distance_to_center_km: number; // to Amir Temur square
@@ -167,9 +168,9 @@ export type MetroStation = MapPoint;
 export type MetroStationsResponse = MetroStation[];
 
 // ───────────────────────── GET /api/v1/geo/pois?kind= ─────────────────────────
-// All schools or shopping malls, for the optional map layers.
+// All schools, shopping malls or bazaars, for the optional map layers.
 
-export const POI_KINDS = ['school', 'mall'] as const;
+export const POI_KINDS = ['school', 'mall', 'market'] as const;
 export type PoiKind = (typeof POI_KINDS)[number];
 export type PoisResponse = MapPoint[];
 
