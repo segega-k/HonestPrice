@@ -67,3 +67,91 @@ header { margin-bottom: 12px; }
 .segmented button { border: none; background: transparent; padding: 9px; border-radius: 7px; font-size: 15px; cursor: pointer; color: var(--muted); }
 .segmented button.on { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 .field select:disabled { background: #f3f4f6; color: var(--muted); }
+
+/* ── accessibility helpers ── */
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── spinner ── */
+.spinner {
+  display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin 0.7s linear infinite; opacity: 0.7;
+}
+.primary .spinner { margin-right: 8px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
+
+/* ── address search over the map ── */
+.search { position: absolute; top: 10px; left: 56px; right: 12px; z-index: 1001; max-width: 520px; }
+.search input {
+  width: 100%; padding: 10px 36px 10px 14px; font-size: 15px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.15);
+}
+.search-spinner { position: absolute; right: 12px; top: 12px; color: var(--muted); }
+.search-list {
+  list-style: none; margin: 4px 0 0; padding: 4px; background: var(--card);
+  border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); max-height: 280px; overflow-y: auto;
+}
+.search-list li { padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.search-list li.active { background: #ddf4ff; }
+.search-list li.search-empty { cursor: default; color: var(--muted); }
+
+/* ── map layers ── */
+.leaflet-tooltip.metro-label { padding: 1px 6px; font-size: 11px; font-weight: 600; color: #a61e4d; }
+.leaflet-tooltip.metro-distance {
+  padding: 2px 8px; font-size: 12px; font-weight: 600; color: #a61e4d;
+  background: rgb(255 255 255 / 0.92); border-color: #f3c3d4;
+}
+.leaflet-tooltip.metro-distance::before { display: none; }
+
+/* ── form validation ── */
+.field label { color: var(--text); }
+.field.invalid input, .field.invalid select { border-color: var(--neg); background: #fff8f8; }
+.field-error { color: var(--neg); font-size: 12px; line-height: 1.3; }
+.submit-reason { margin: 8px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+.primary { display: inline-flex; align-items: center; justify-content: center; }
+.link:disabled { color: var(--muted); cursor: default; }
+
+/* ── messages ── */
+.error-box {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 8px;
+  background: #ffebe9; color: #82071e; font-size: 14px;
+}
+.error-box p { margin: 0 0 8px; }
+.small-btn {
+  padding: 6px 12px; border: 1px solid var(--accent); border-radius: 6px; background: #fff;
+  color: var(--accent); font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+.small-btn:disabled { opacity: 0.6; cursor: default; }
+
+/* ── result ── */
+.result.stale .price, .result.stale .verdict, .result.stale .factors { opacity: 0.45; }
+.stale-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: #fff8c5; font-size: 14px;
+}
+.price-main { font-variant-numeric: tabular-nums; line-height: 1.15; }
+.price-sub { font-size: 16px; color: var(--muted); margin-top: 2px; }
+.price-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 10px 0 0; }
+.price-facts dt { font-size: 12px; color: var(--muted); }
+.price-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.derived { margin: 8px 0 4px; }
+
+/* ── narrow screens ── */
+@media (max-width: 900px) {
+  .right { border-left: none; border-top: 1px solid var(--line); overflow: visible; }
+  .left { min-height: 360px; }
+}
+@media (max-width: 520px) {
+  .right { padding: 16px; }
+  .row { grid-template-columns: 1fr; gap: 0; }
+  .factors li { grid-template-columns: 1fr 70px; }
+  .factors li .bar-track { grid-column: 1 / -1; grid-row: 2; }
+  .price-main { font-size: 28px; }
+  .geo-card { font-size: 13px; }
+}

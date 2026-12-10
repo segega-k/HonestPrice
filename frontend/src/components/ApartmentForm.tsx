@@ -1,5 +1,6 @@
 import type { Currency, EstimateRequest, LatLon, Layout, Option, OptionsResponse, PropertyType } from '@contract';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { type FormErrors, parseNum } from '../validation';
 
 /** Raw form state: strings for inputs, '' = not filled. */
 export interface FormState {
@@ -50,32 +51,33 @@ export const EMPTY_FORM: FormState = {
   offered_currency: 'USD',
 };
 
-const num = (s: string) => (s.trim() === '' ? null : Number(s));
+
 // enum values come from /options, so they are valid by construction
 const str = (s: string) => (s === '' ? null : (s as never));
 const bool = (s: string) => (s === '' ? null : s === 'true');
 
+/** Assumes the form passed `validate()`. */
 export function toRequest(f: FormState, location: LatLon): EstimateRequest {
   const isFlat = f.property_type === 'apartment';
-  const offered = num(f.offered_amount);
+  const offered = parseNum(f.offered_amount);
   return {
     location,
     property_type: f.property_type,
     rooms: Number(f.rooms),
-    total_area: Number(f.total_area),
-    floor: isFlat ? Number(f.floor) : null,
-    floors_total: Number(f.floors_total),
+    total_area: parseNum(f.total_area)!,
+    floor: isFlat ? parseNum(f.floor) : null,
+    floors_total: parseNum(f.floors_total)!,
     layout: isFlat ? str(f.layout) : null,
-    land_area: isFlat ? null : num(f.land_area),
-    living_area: num(f.living_area),
-    kitchen_area: num(f.kitchen_area),
+    land_area: isFlat ? null : parseNum(f.land_area),
+    living_area: parseNum(f.living_area),
+    kitchen_area: parseNum(f.kitchen_area),
     building_type: str(f.building_type),
-    year_built: num(f.year_built),
-    is_new_building: bool(f.is_new_building),
+    year_built: parseNum(f.year_built),
+    is_new_building: isFlat ? bool(f.is_new_building) : null,
     renovation: str(f.renovation),
     furnishing: str(f.furnishing),
     bathroom_type: str(f.bathroom_type),
-    bathrooms_count: num(f.bathrooms_count),
+    bathrooms_count: parseNum(f.bathrooms_count),
     balcony: isFlat ? str(f.balcony) : null,
     has_parking: bool(f.has_parking),
     has_elevator: isFlat ? bool(f.has_elevator) : null,
@@ -88,7 +90,9 @@ interface Props {
   value: FormState;
   onChange: (f: FormState) => void;
   onSubmit: () => void;
-  canSubmit: boolean;
+  errors: FormErrors;
+  /** Why the submit button is disabled (no point, invalid form, …); null = can submit. */
+  disabledReason: string | null;
   loading: boolean;
 }
 
@@ -97,23 +101,82 @@ const YES_NO: Option[] = [
   { value: 'false', label: 'Нет' },
 ];
 
-export function ApartmentForm({ options, value: f, onChange, onSubmit, canSubmit, loading }: Props) {
+const ADVANCED: (keyof FormState)[] = [
+  'building_type',
+  'year_built',
+  'is_new_building',
+  'has_elevator',
+  'has_parking',
+  'layout',
+  'living_area',
+  'kitchen_area',
+  'bathroom_type',
+  'bathrooms_count',
+  'balcony',
+];
+
+const ROOMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+export function ApartmentForm({ options, value: f, onChange, onSubmit, errors, disabledReason, loading }: Props) {
   const [showMore, setShowMore] = useState(false);
+  const [touched, setTouched] = useState<Partial<Record<keyof FormState, boolean>>>({});
+  const uid = useId();
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => onChange({ ...f, [k]: v });
+  const touch = (k: keyof FormState) => !touched[k] && setTouched((t) => ({ ...t, [k]: true }));
   const isFlat = f.property_type === 'apartment';
   const fixedRooms = isFlat && f.layout ? options.layout_rooms[f.layout as Layout] : undefined;
 
-  const input = (k: keyof FormState, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <label className="field">
-      <span>{label}</span>
-      <input type="number" value={f[k] as string} onChange={(e) => set(k, e.target.value as never)} {...props} />
-    </label>
+  // "Обязательное поле" only after the user has left the field; other errors as soon as a value is typed.
+  const visibleError = (k: keyof FormState): string | undefined => {
+    const e = errors[k];
+    if (!e) return undefined;
+    const filled = String(f[k]).trim() !== '';
+    return filled || touched[k] ? e : undefined;
+  };
+  const advancedError = ADVANCED.some((k) => visibleError(k));
+  const moreOpen = showMore || advancedError;
+
+  const errorNode = (k: keyof FormState) => {
+    const e = visibleError(k);
+    return e ? (
+      <small className="field-error" id={`${uid}-${k}-err`} role="alert">
+        {e}
+      </small>
+    ) : null;
+  };
+  const a11y = (k: keyof FormState) => {
+    const e = visibleError(k);
+    return {
+      id: `${uid}-${k}`,
+      'aria-invalid': e ? true : undefined,
+      'aria-describedby': e ? `${uid}-${k}-err` : undefined,
+      onBlur: () => touch(k),
+    };
+  };
+
+  const input = (
+    k: keyof FormState,
+    label: string,
+    props: React.InputHTMLAttributes<HTMLInputElement> = {},
+  ) => (
+    <div className={visibleError(k) ? 'field invalid' : 'field'}>
+      <label htmlFor={`${uid}-${k}`}>{label}</label>
+      <input
+        type="number"
+        inputMode={props.step && Number(props.step) < 1 ? 'decimal' : 'numeric'}
+        value={f[k] as string}
+        onChange={(e) => set(k, e.target.value as never)}
+        {...a11y(k)}
+        {...props}
+      />
+      {errorNode(k)}
+    </div>
   );
 
   const select = (k: keyof FormState, label: string, opts: Option[]) => (
-    <label className="field">
-      <span>{label}</span>
-      <select value={f[k] as string} onChange={(e) => set(k, e.target.value as never)}>
+    <div className="field">
+      <label htmlFor={`${uid}-${k}`}>{label}</label>
+      <select value={f[k] as string} onChange={(e) => set(k, e.target.value as never)} {...a11y(k)}>
         <option value="">— не знаю —</option>
         {opts.map((o) => (
           <option key={o.value} value={o.value}>
@@ -121,7 +184,8 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, canSubmit
           </option>
         ))}
       </select>
-    </label>
+      {errorNode(k)}
+    </div>
   );
 
   // studio / euro_N fix the room count
@@ -130,12 +194,16 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, canSubmit
     onChange({ ...f, layout, rooms: rooms != null ? String(rooms) : f.rooms });
   };
 
+  const disabled = !!disabledReason || loading;
+
   return (
     <form
       className="form"
+      noValidate
+      aria-busy={loading}
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit();
+        if (!disabled) onSubmit();
       }}
     >
       <div className="segmented" role="radiogroup" aria-label="Тип жилья">
@@ -156,22 +224,30 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, canSubmit
       <fieldset>
         <legend>Основное</legend>
         <div className="row">
-          <label className="field">
-            <span>Комнат *{fixedRooms != null && ' (задано планировкой)'}</span>
-            <select value={f.rooms} onChange={(e) => set('rooms', e.target.value)} disabled={fixedRooms != null}>
-              {[1, 2, 3, 4, 5, 6].map((n) => (
+          <div className={visibleError('rooms') ? 'field invalid' : 'field'}>
+            <label htmlFor={`${uid}-rooms`}>
+              Комнат *{fixedRooms != null && !errors.rooms && <span className="muted"> (по планировке)</span>}
+            </label>
+            <select value={f.rooms} onChange={(e) => set('rooms', e.target.value)} {...a11y('rooms')}>
+              {ROOMS.map((n) => (
                 <option key={n} value={n}>
-                  {n === 6 ? '6+' : n}
+                  {n}
                 </option>
               ))}
             </select>
-          </label>
+            {errorNode('rooms')}
+          </div>
           {input('total_area', 'Общая площадь, м² *', { required: true, min: 10, max: 500, step: 0.1 })}
         </div>
         <div className="row">
-          {isFlat && input('floor', 'Этаж *', { required: true, min: 1, max: 60 })}
-          {input('floors_total', 'Этажей в доме *', { required: true, min: 1, max: 60 })}
-          {!isFlat && input('land_area', 'Участок, соток', { min: 0.5, max: 100, step: 0.5 })}
+          {isFlat && input('floor', 'Этаж *', { required: true, min: 1, max: 60, step: 1 })}
+          {input('floors_total', isFlat ? 'Этажей в доме *' : 'Этажей *', {
+            required: true,
+            min: 1,
+            max: 60,
+            step: 1,
+          })}
+          {!isFlat && input('land_area', 'Участок, соток', { min: 0.5, max: 100, step: 0.1 })}
         </div>
       </fieldset>
 
@@ -183,17 +259,24 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, canSubmit
         </div>
       </fieldset>
 
-      <button type="button" className="link" onClick={() => setShowMore(!showMore)}>
-        {showMore ? '▾ Скрыть дополнительные параметры' : '▸ Дополнительные параметры (точнее оценка)'}
+      <button
+        type="button"
+        className="link"
+        aria-expanded={moreOpen}
+        aria-controls={`${uid}-more`}
+        onClick={() => setShowMore(!moreOpen)}
+        disabled={advancedError}
+      >
+        {moreOpen ? '▾ Скрыть дополнительные параметры' : '▸ Дополнительные параметры (точнее оценка)'}
       </button>
 
-      {showMore && (
-        <>
+      {moreOpen && (
+        <div id={`${uid}-more`}>
           <fieldset>
             <legend>Дом</legend>
             <div className="row">
               {select('building_type', 'Материал стен', options.building_types)}
-              {input('year_built', 'Год постройки', { min: 1900, max: 2030 })}
+              {input('year_built', 'Год постройки', { min: 1900, max: 2030, step: 1 })}
             </div>
             <div className="row">
               {isFlat && select('is_new_building', 'Новостройка', YES_NO)}
@@ -204,9 +287,9 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, canSubmit
           <fieldset>
             <legend>Планировка и удобства</legend>
             {isFlat && (
-              <label className="field">
-                <span>Планировка</span>
-                <select value={f.layout} onChange={(e) => setLayout(e.target.value)}>
+              <div className="field">
+                <label htmlFor={`${uid}-layout`}>Планировка</label>
+                <select value={f.layout} onChange={(e) => setLayout(e.target.value)} {...a11y('layout')}>
                   <option value="">— не знаю —</option>
                   {options.layouts.map((o) => (
                     <option key={o.value} value={o.value}>
@@ -214,41 +297,56 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, canSubmit
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
             )}
             <div className="row">
-              {input('living_area', 'Жилая площадь, м²', { min: 5, step: 0.1 })}
-              {input('kitchen_area', 'Кухня, м²', { min: 2, step: 0.1 })}
+              {input('living_area', 'Жилая площадь, м²', { min: 5, max: 400, step: 0.1 })}
+              {input('kitchen_area', 'Кухня, м²', { min: 2, max: 100, step: 0.1 })}
             </div>
             <div className="row">
               {select('bathroom_type', 'Санузел', options.bathroom_types)}
-              {input('bathrooms_count', 'Санузлов', { min: 1, max: 5 })}
+              {input('bathrooms_count', 'Санузлов', { min: 1, max: 5, step: 1 })}
             </div>
             {isFlat && <div className="row">{select('balcony', 'Балкон', options.balcony_types)}</div>}
           </fieldset>
-        </>
+        </div>
       )}
 
       <fieldset>
         <legend>Проверить предложенную цену (необязательно)</legend>
         <div className="row">
-          {input('offered_amount', 'Цена', { min: 1 })}
-          <label className="field">
-            <span>Валюта</span>
-            <select value={f.offered_currency} onChange={(e) => set('offered_currency', e.target.value as Currency)}>
+          {input('offered_amount', 'Цена', { min: 1, step: 'any' })}
+          <div className="field">
+            <label htmlFor={`${uid}-offered_currency`}>Валюта</label>
+            <select
+              id={`${uid}-offered_currency`}
+              value={f.offered_currency}
+              onChange={(e) => set('offered_currency', e.target.value as Currency)}
+            >
               {options.currencies.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         </div>
       </fieldset>
 
-      <button type="submit" className="primary" disabled={!canSubmit || loading}>
-        {loading ? 'Считаем…' : canSubmit ? 'Оценить стоимость' : 'Отметьте жильё на карте'}
+      <button
+        type="submit"
+        className="primary"
+        disabled={disabled}
+        aria-describedby={disabledReason ? `${uid}-reason` : undefined}
+      >
+        {loading && <span className="spinner" aria-hidden="true" />}
+        {loading ? 'Считаем…' : 'Оценить стоимость'}
       </button>
+      {disabledReason && !loading && (
+        <p className="submit-reason" id={`${uid}-reason`}>
+          {disabledReason}
+        </p>
+      )}
     </form>
   );
 }
