@@ -46,79 +46,79 @@
   },
   "v2": {
     "all": {
-      "MAE_usd": 30494.049227744767,
-      "MAPE_%": 20.515570528195607,
-      "MedianAPE_%": 11.926992340324457,
-      "R2_log": 0.8309297346150223,
-      "within_15%_share": 59.457775007790595
+      "MAE_usd": 30378.011300382448,
+      "MAPE_%": 20.7504835238239,
+      "MedianAPE_%": 12.246215761408306,
+      "R2_log": 0.8241027458499224,
+      "within_15%_share": 58.398254908071046
     },
     "by_property_type": {
       "apartment": {
-        "MAE_usd": 14813.553982141784,
-        "MAPE_%": 13.623098706078904,
-        "MedianAPE_%": 10.169973017887505,
-        "R2_log": 0.8881434139709473,
-        "within_15%_share": 66.45743428795606
+        "MAE_usd": 14682.320828016387,
+        "MAPE_%": 13.793437392089198,
+        "MedianAPE_%": 10.428214201574642,
+        "R2_log": 0.8847523940901632,
+        "within_15%_share": 65.5943507257748
       },
       "house": {
-        "MAE_usd": 74607.07755058206,
-        "MAPE_%": 33.6367011845589,
-        "MedianAPE_%": 21.727211198412398,
-        "R2_log": 0.7382033385279649,
-        "within_15%_share": 36.23481781376518
+        "MAE_usd": 74525.2228873912,
+        "MAPE_%": 35.135128243382724,
+        "MedianAPE_%": 22.68227432836023,
+        "R2_log": 0.7405979517021379,
+        "within_15%_share": 35.4251012145749
       },
       "land": {
-        "MAE_usd": 139998.54555039768,
-        "MAPE_%": 87.30516167477393,
-        "MedianAPE_%": 40.72592508548764,
-        "R2_log": 0.4936293676539105,
-        "within_15%_share": 21.084337349397593
+        "MAE_usd": 140014.11063820636,
+        "MAPE_%": 84.77154435713523,
+        "MedianAPE_%": 44.752131712768616,
+        "R2_log": 0.44693065083691397,
+        "within_15%_share": 16.265060240963855
       }
     },
     "tashkent_apartments": {
-      "MAE_usd": 17177.992722911513,
-      "MAPE_%": 13.132375255146025,
-      "MedianAPE_%": 9.695012726921231,
-      "R2_log": 0.8715157053169504,
-      "within_15%_share": 68.29268292682927
+      "MAE_usd": 17037.41689664233,
+      "MAPE_%": 13.323361390426733,
+      "MedianAPE_%": 9.859292748428683,
+      "R2_log": 0.8676664787608387,
+      "within_15%_share": 67.04607046070461
     }
   },
   "interval_80pct_log": {
-    "lo": -0.26590733615475415,
-    "hi": 0.26708454015877514
+    "lo": -0.2760509012195829,
+    "hi": 0.275754621045165
   },
   "v2_top_features_gain_%": {
-    "land_area_sotka": 22.2,
-    "dist_center_rel": 12.6,
-    "area_m2": 10.8,
-    "total_floors": 9.1,
-    "desc_len": 7.5,
-    "latitude": 7.3,
-    "longitude": 6.8,
-    "area_per_room": 4.9,
-    "rooms": 3.6,
-    "floor_ratio": 3.0,
-    "base_log_ppm": 2.8,
-    "n_images": 2.4,
-    "district_any": 2.3,
-    "kw_new_building": 1.3,
-    "floor": 1.1
+    "area_m2": 25.6,
+    "land_area_sotka": 16.7,
+    "dist_center_rel": 9.8,
+    "rooms": 8.9,
+    "total_floors": 6.7,
+    "desc_len": 5.1,
+    "latitude": 5.0,
+    "area_per_room": 4.7,
+    "longitude": 3.9,
+    "base_log_ppm": 3.6,
+    "floor_ratio": 2.0,
+    "n_images": 2.0,
+    "district_any": 1.8,
+    "floor": 1.1,
+    "kw_new_building": 0.9
   },
   "v2_mean_abs_shap_share_%_tashkent_apartments": {
-    "dist_center_rel": 21.2,
-    "area_m2": 13.9,
-    "total_floors": 8.5,
-    "floor_ratio": 6.4,
-    "kw_new_building": 6.1,
-    "kw_furnished": 5.5,
-    "longitude": 5.2,
-    "district_any": 4.7,
-    "latitude": 4.4,
-    "desc_len": 4.1,
-    "area_per_room": 3.7,
-    "n_images": 3.0,
-    "land_area_sotka": 2.4,
-    "kw_renovated": 2.0,
-    "rooms": 1.7
+    "area_m2": 25.9,
+    "dist_center_rel": 14.6,
+    "rooms": 8.7,
+    "land_area_sotka": 8.0,
+    "total_floors": 6.2,
+    "district_any": 5.3,
+    "floor_ratio": 4.2,
+    "kw_new_building": 3.6,
+    "area_per_room": 3.3,
+    "kw_furnished": 3.2,
+    "longitude": 3.1,
+    "desc_len": 3.0,
+    "latitude": 2.4,
+    "n_images": 2.1,
+    "floor": 1.4
   }
 }
