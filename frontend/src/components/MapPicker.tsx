@@ -44,7 +44,7 @@ const TASHKENT_BOUNDS: [[number, number], [number, number]] = [
   [41.5, 69.55],
 ];
 const INITIAL_ZOOM = 12;
-const POINTS_MIN_ZOOM = 12; // metro / schools / malls are shown from this zoom
+const POINTS_MIN_ZOOM = 12; // metro / schools / malls / markets are shown from this zoom
 const METRO_LABELS_ZOOM = 15; // station names are always visible from this zoom
 const FOCUS_ZOOM = 16;
 
@@ -71,6 +71,7 @@ const NEAREST_TEXT: Record<PlaceKind, (name: string) => string> = {
   metro: (n) => `до м. ${n}`,
   school: (n) => (/школ|лице|гимнази/i.test(n) ? `до «${n}»` : `до школы «${n}»`),
   mall: (n) => (/тц|трц|торгов|mall|молл/i.test(n) ? `до «${n}»` : `до ТЦ «${n}»`),
+  market: (n) => (/рын|базар|bozor|bazaar|market/i.test(n) ? `до «${n}»` : `до рынка «${n}»`),
 };
 
 // ───── layer data: loaded once per page, lazily when first needed; failures are ignored (retried next time) ─────
@@ -213,6 +214,7 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
     metro: geo?.nearest_metro,
     school: geo?.nearest_school,
     mall: geo?.nearest_mall,
+    market: geo?.nearest_market,
   };
   const showMetroLabels = zoom >= METRO_LABELS_ZOOM;
   const muted = prefs.mode === 'roads';

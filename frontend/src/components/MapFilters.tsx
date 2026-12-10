@@ -4,13 +4,14 @@ import { AGE_LEGEND } from './BuildingYearsLayer';
 
 // ───── layer / mode definitions (shared by the map and the location card) ─────
 
-export type PlaceKind = 'metro' | 'school' | 'mall';
-export const PLACE_KINDS: PlaceKind[] = ['metro', 'school', 'mall'];
+export type PlaceKind = 'metro' | 'school' | 'mall' | 'market';
+export const PLACE_KINDS: PlaceKind[] = ['metro', 'school', 'mall', 'market'];
 
 export const PLACE_LAYERS: Record<PlaceKind, { label: string; color: string }> = {
   metro: { label: 'Метро', color: '#d6336c' },
   school: { label: 'Школы', color: '#2f9e44' },
   mall: { label: 'Торговые центры', color: '#7048e8' },
+  market: { label: 'Рынки', color: '#e8590c' },
 };
 
 export type MapMode = 'default' | 'roads' | 'years';
@@ -46,7 +47,7 @@ const STORAGE_KEY = 'honestprice.map.prefs';
 const OLD_YEARS_KEY = 'honestprice.map.buildingYears'; // the former «Годы постройки» toggle
 
 export function loadPrefs(): MapPrefs {
-  const prefs: MapPrefs = { layers: { metro: true, school: false, mall: false }, mode: 'default', collapsed: null };
+  const prefs: MapPrefs = { layers: { metro: true, school: false, mall: false, market: false }, mode: 'default', collapsed: null };
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<MapPrefs> | null;
     if (raw && typeof raw === 'object') {
