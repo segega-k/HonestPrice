@@ -25,13 +25,22 @@ export const NUM_RULES = {
   floor: { label: 'этаж', labelEn: 'floor', min: 1, max: 60, int: true },
   floors_total: { label: 'этажность', labelEn: 'number of floors', min: 1, max: 60, int: true },
   land_area: { label: 'участок', labelEn: 'plot', min: 0.5, max: 100, unit: 'сот.', unitEn: 'ares' },
-  living_area: { label: 'жилая площадь', labelEn: 'living area', min: 5, max: 400, unit: 'м²', unitEn: 'm²' },
+  living_area: { label: 'жилая площадь', labelEn: 'living area', min: 5, max: 1500, unit: 'м²', unitEn: 'm²' },
   kitchen_area: { label: 'кухня', labelEn: 'kitchen', min: 2, max: 100, unit: 'м²', unitEn: 'm²' },
   year_built: { label: 'год постройки', labelEn: 'year built', min: 1900, max: 2030, int: true },
   bathrooms_count: { label: 'санузлы', labelEn: 'bathrooms', min: 1, max: 5, int: true },
 } satisfies Partial<Record<keyof FormState, NumRule>>;
 
 type NumField = keyof typeof NUM_RULES;
+
+/** Houses are bigger: the model's dataset has houses up to 2000 m² (apartments up to 370). */
+export const HOUSE_MAX_AREA = 2000;
+
+/** The rule for a field, adjusted to the property type. */
+export function ruleFor(f: FormState, k: NumField): NumRule {
+  const rule: NumRule = NUM_RULES[k];
+  return k === 'total_area' && f.property_type === 'house' ? { ...rule, max: HOUSE_MAX_AREA } : rule;
+}
 
 const fmt = (n: number) => n.toLocaleString(locale());
 
@@ -85,7 +94,7 @@ export function validate(f: FormState, options: OptionsResponse | null): FormErr
       if (required.includes(k)) errors[k] = REQUIRED();
       continue;
     }
-    const msg = checkNumber(raw, NUM_RULES[k]);
+    const msg = checkNumber(raw, ruleFor(f, k));
     if (msg) errors[k] = msg;
   }
 
