@@ -19,6 +19,8 @@ const PREDICTION: Prediction = {
     { feature: 'district', impact_usd: 8500 },
   ],
   model_version: 'test-1',
+  model_id: 'v1',
+  base_scope: 'market',
 };
 
 function setup(
@@ -45,7 +47,7 @@ function setup(
   const currency = {
     usdRate: jest.fn(async () => ({ usd_uzs: RATE, date: '2026-12-10', source: 'cbu' as const })),
   } as unknown as CurrencyService;
-  const predict = jest.fn(async (_f: ModelFeatures) => PREDICTION);
+  const predict = jest.fn(async (_f: ModelFeatures, _model?: string) => PREDICTION);
   const ml = { predict } as unknown as MlClient;
   return { service: new EstimateService(geo, geocoder, buildingAge, currency, ml), predict };
 }
@@ -231,6 +233,17 @@ describe('EstimateService', () => {
       a.predict.mockResolvedValueOnce({ ...PREDICTION, contributions });
       const ra = await a.service.estimate(apartment());
       expect(ra.explanation.factors.map((f) => f.feature)).toEqual(['new_building', 'other']);
+    });
+
+    it('uses v1 by default and passes the chosen model to the ML service', async () => {
+      const { service, predict } = setup();
+      await service.estimate(apartment());
+      expect(predict.mock.calls[0][1]).toBe('v1');
+      predict.mockResolvedValueOnce({ ...PREDICTION, model_id: 'v2', base_scope: 'district' });
+      const r = await service.estimate(apartment({ model: 'v2' }));
+      expect(predict.mock.calls[1][1]).toBe('v2');
+      expect(r.model_id).toBe('v2');
+      expect(r.explanation.base_scope).toBe('district');
     });
 
     it('has no «Прочие факторы» when every factor is about the form', async () => {
