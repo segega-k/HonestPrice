@@ -1,0 +1,11 @@
+# Versions the model was trained and saved with (scikit-learn 1.9.1 is recorded in model_sale.joblib).
+scikit-learn==1.9.1
+lightgbm==4.7.0
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+joblib==1.6.0
+# HTTP service
+fastapi==0.167.0
+uvicorn==0.56.0
+pydantic==2.14.4
