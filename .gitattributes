@@ -9,3 +9,6 @@ ml/metrics.json -text
 ml/models/** -text
 ml/data/** -text
 *.docx binary
+ml/v2/models/** -text
+ml/v2/metrics_v2.json -text
+ml/v2/features.py -text
