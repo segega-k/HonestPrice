@@ -21,7 +21,14 @@ University AI project. Map and geo data © OpenStreetMap contributors (ODbL).
 - Two pricing models to choose from: **v1** — the ML team's model, from the market average; **v2** — from the
   typical price of such a property in its district, adjusted by the listing's features (area, location within
   the district, condition…); same accuracy, clearer explanation — see `docs/ml/MODEL_VERSIONS.md`.
-- Client- and server-side validation with clear messages; the result is marked "outdated" when the inputs change.
+- The report opens in a dialog: a spinner while the price is calculated, then an animated reveal — the average
+  values first, the factors filling in one by one from the top while the dollar / percent counters and the price
+  run to the result, and finally the verdict on the offered price slides in above the charts.
+- Estimate history (button next to the address search): every estimate is kept in this browser; reopen its
+  report, put its point and answers back into the form, remove one or clear all.
+- "Reset" under the estimate button empties the form (the point on the map stays); the extra parameters open and
+  close with an animation.
+- Client- and server-side validation with clear messages.
 
 **Map**
 - Click a building or search an address (OpenStreetMap Nominatim, limited to Tashkent).

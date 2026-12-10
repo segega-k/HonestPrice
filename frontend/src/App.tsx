@@ -1,6 +1,5 @@
 import type {
   BuildingDataSource,
-  EstimateResponse,
   GeoLookupResponse,
   GeoSearchResult,
   LatLon,
@@ -12,7 +11,9 @@ import { AddressSearch } from './components/AddressSearch';
 import { ApartmentForm, EMPTY_FORM, type FormState, toRequest } from './components/ApartmentForm';
 import { LocationCard } from './components/LocationCard';
 import { type MapFocus, MapPicker } from './components/MapPicker';
-import { ResultPanel } from './components/ResultPanel';
+import { HistoryButton, HistoryModal } from './components/History';
+import { type ReportState, ReportModal } from './components/ReportModal';
+import { type HistoryEntry, addHistory, clearHistory, loadHistory, removeHistory } from './history';
 import { type Lang, LANGS, LangContext, registerRussianLabels, setLang as applyLang, getLang, tr } from './i18n';
 import { type Theme, getTheme, setTheme as applyTheme } from './theme';
 import { blockReason, validate } from './validation';
@@ -35,9 +36,6 @@ function buildingValues(g: GeoLookupResponse): Record<AutoField, string> {
     floors_total: ok(b?.floors_total, 1, 60),
   };
 }
-
-/** Identity of the inputs an estimate was made for (to detect an outdated result). */
-const snapshot = (form: FormState, point: LatLon | null) => JSON.stringify([form, point]);
 
 export function App() {
   const [lang, setLangState] = useState<Lang>(getLang);
@@ -111,9 +109,15 @@ export function App() {
     return h;
     // lang: the hint text depends on it
   }, [auto, lang]);
-  const [result, setResult] = useState<{ data: EstimateResponse; key: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  // the report dialog: loading → ready (animated) or error; null = closed
+  const [report, setReport] = useState<ReportState | null>(null);
+  const reportOpen = useRef(false);
+  reportOpen.current = !!report;
+  const loading = report?.status === 'loading';
+  const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // remounts the form (its touched / expanded state) on «Сбросить» and when restoring from the history
+  const [formKey, setFormKey] = useState(0);
 
   const loadOptions = useCallback(() => {
     setOptionsError(null);
@@ -162,29 +166,58 @@ export function App() {
       ? tr('Выберите точку в пределах Ташкента', 'Pick a point within Tashkent')
       : formReason;
 
-  const currentKey = snapshot(form, point);
-  const stale = !!result && result.key !== currentKey;
-
   const submit = async () => {
     if (!point || disabledReason || loading) return;
-    const key = currentKey;
-    setLoading(true);
-    setError(null);
+    const sentForm = form;
+    const sentPoint = point;
+    setReport({ status: 'loading' });
     try {
-      const data = await api.estimate(toRequest(form, point));
-      setResult({ data, key });
+      const data = await api.estimate(toRequest(sentForm, sentPoint));
+      setHistory(addHistory({ point: sentPoint, address: data.location.address, form: sentForm, result: data }));
+      // the user may have closed the dialog meanwhile: the estimate is still in the history
+      if (reportOpen.current) setReport({ status: 'ready', data, animate: true });
     } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
+      if (reportOpen.current) setReport({ status: 'error', message: errorMessage(e) });
     }
+  };
+
+  const closeReport = useCallback(() => setReport(null), []);
+
+  /** «Сбросить»: an empty form (the point on the map stays). */
+  const resetForm = () => {
+    const fresh = { ...EMPTY_FORM, model: formRef.current.model }; // the chosen pricing model stays
+    formRef.current = fresh;
+    autoRef.current = {};
+    setForm(fresh);
+    setAuto({});
+    setFormKey((k) => k + 1);
+  };
+
+  const openFromHistory = (e: HistoryEntry) => {
+    setHistoryOpen(false);
+    setReport({ status: 'ready', data: e.result, animate: true });
+  };
+
+  const restoreFromHistory = (e: HistoryEntry) => {
+    setHistoryOpen(false);
+    const restored = { ...EMPTY_FORM, ...e.form };
+    formRef.current = restored;
+    autoRef.current = {};
+    setForm(restored);
+    setAuto({});
+    setFormKey((k) => k + 1);
+    setPoint(e.point);
+    setFocus({ ...e.point });
   };
 
   return (
     <LangContext.Provider value={lang}>
     <div className="layout">
       <div className="left">
-        <AddressSearch onPick={onSearchPick} />
+        <div className="search-row">
+          <AddressSearch onPick={onSearchPick} />
+          <HistoryButton count={history.length} onClick={() => setHistoryOpen(true)} />
+        </div>
         <MapPicker value={point} onChange={setPoint} geo={geo} focus={focus} />
         <LocationCard point={point} geo={geo} geoError={geoError} />
       </div>
@@ -198,11 +231,13 @@ export function App() {
         </header>
         {options ? (
           <ApartmentForm
+            key={formKey}
             options={options}
             value={form}
             onChange={onFormChange}
             hints={autoHints}
             onSubmit={submit}
+            onReset={resetForm}
             errors={errors}
             disabledReason={disabledReason}
             loading={loading}
@@ -219,19 +254,16 @@ export function App() {
             <span className="spinner" aria-hidden="true" /> {tr('Загрузка…', 'Loading…')}
           </p>
         )}
-        {error && (
-          <p className="error-box" role="alert">
-            {error}
-          </p>
-        )}
-        {result && (
-          <ResultPanel
-            result={result.data}
-            stale={stale}
-            loading={loading}
-            onRefresh={disabledReason ? undefined : submit}
-          />
-        )}
+        <ReportModal state={report} onClose={closeReport} />
+        <HistoryModal
+          open={historyOpen}
+          entries={history}
+          onClose={() => setHistoryOpen(false)}
+          onOpenReport={openFromHistory}
+          onRestore={restoreFromHistory}
+          onRemove={(id) => setHistory(removeHistory(id))}
+          onClear={() => setHistory(clearHistory())}
+        />
         <footer className="prefs-bar">
           <div className="segmented small" role="radiogroup" aria-label={tr('Тема оформления', 'Color theme')}>
             {(['light', 'dark'] as const).map((t) => (

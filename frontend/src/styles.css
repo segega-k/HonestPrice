@@ -145,7 +145,9 @@ header { margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
 
 /* ── address search over the map ── */
-.search { position: absolute; top: 10px; left: 56px; right: 12px; z-index: 1001; max-width: 520px; }
+/* the search field and the history button sit in one row over the map */
+.search-row { position: absolute; top: 10px; left: 56px; right: 12px; z-index: 1002; max-width: 570px; display: flex; align-items: flex-start; gap: 8px; }
+.search { position: relative; flex: 1; min-width: 0; }
 .search input {
   width: 100%; padding: 10px 36px 10px 14px; font-size: 15px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text);
@@ -212,7 +214,6 @@ header { margin-bottom: 12px; }
 .field-hint { color: var(--muted); font-size: 12px; line-height: 1.3; }
 
 /* ── map filters panel: top-left, under the address search ── */
-.search { z-index: 1002; } /* the results list goes over the panel */
 .map-filters {
   position: absolute; top: 58px; left: 56px; z-index: 1001; width: 220px;
   max-height: calc(100% - 160px); overflow-y: auto;
@@ -278,7 +279,7 @@ header { margin-bottom: 12px; }
 }
 
 @media (max-width: 640px) {
-  .search { left: 52px; right: 10px; }
+  .search-row { left: 52px; right: 10px; }
   .map-filters { left: 52px; top: 56px; width: 200px; max-height: calc(100% - 150px); }
 }
 
@@ -361,3 +362,100 @@ header { margin-bottom: 12px; }
 /* ── pricing model switch (above the submit button) ── */
 .segmented.model-switch { margin: 8px 0 4px; }
 .segmented.model-switch button { font-size: 13px; padding: 7px 6px; }
+/* the search input and the history button share one height */
+.search input { height: 42px; }
+
+/* ── history button (right of the address search) ── */
+.history-btn {
+  position: relative; flex: none; width: 42px; height: 42px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text);
+  box-shadow: var(--shadow); cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.history-btn:hover { background: var(--hover); color: var(--accent); }
+.history-count {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
+}
+
+/* ── dialogs ── */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgb(15 20 25 / 0.5); opacity: 0; transition: opacity 0.2s ease;
+}
+.modal-backdrop.shown { opacity: 1; }
+.modal {
+  width: min(640px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+  background: var(--card); color: var(--text); border-radius: 14px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+  transform: translateY(12px) scale(0.98); transition: transform 0.2s ease; outline: none;
+}
+.modal-backdrop.shown .modal { transform: none; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 0; }
+.modal-head h2 { margin: 0; font-size: 18px; }
+.modal-close {
+  margin-left: auto; width: 32px; height: 32px; border: none; border-radius: 8px; background: transparent;
+  color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer;
+}
+.modal-close:hover { background: var(--hover); color: var(--text); }
+.modal-body { overflow-y: auto; padding: 8px 18px 18px; }
+.report-modal .result { margin-top: 0; border-top: none; padding-top: 0; }
+
+/* ── report: spinner, then the report fades in ── */
+.report-spinner {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  min-height: 260px; color: var(--muted); font-size: 15px; transition: opacity 0.3s ease;
+}
+.report-spinner.out { opacity: 0; }
+.spinner.big { width: 36px; height: 36px; border-width: 3px; color: var(--accent); }
+.report-in { animation: fade-in 0.35s ease both; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* factors: bars grow from the middle one after another */
+.factors.animated .bar { transition: width 0.48s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.factors.animated li { transition: background 0.3s ease; }
+.factors .impact { display: flex; flex-direction: column; align-items: flex-end; }
+.impact-pct { font-size: 11px; opacity: 0.75; }
+.factors li { grid-template-columns: 1.3fr 1fr 84px; }
+
+/* verdict: when the animation ends the charts slide down and the verdict appears in their place */
+.verdict-slot { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.45s ease, opacity 0.35s ease 0.15s; }
+.verdict-slot.open { grid-template-rows: 1fr; opacity: 1; }
+.verdict-slot-inner { overflow: hidden; min-height: 0; }
+
+/* ── extra parameters: the fields below slide, the new ones fade in / out ── */
+.collapsible { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.38s ease; }
+.collapsible.open { grid-template-rows: 1fr; }
+.collapsible-inner { min-height: 0; overflow: hidden; opacity: 0; transition: opacity 0.2s ease; }
+.collapsible.open > .collapsible-inner { opacity: 1; transition: opacity 0.3s ease 0.12s; }
+.collapsible.settled > .collapsible-inner { overflow: visible; }
+
+/* ── «Сбросить» under the submit button ── */
+.reset-row { display: flex; justify-content: center; margin-top: 6px; }
+.link.reset-link { padding: 2px 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ── history dialog ── */
+.history-list { list-style: none; margin: 0; padding: 0; }
+.history-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.history-main { min-width: 0; flex: 1; }
+.history-price { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.history-address { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.history-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.icon-btn {
+  width: 30px; height: 30px; border: none; border-radius: 6px; background: transparent; color: var(--muted);
+  font-size: 20px; line-height: 1; cursor: pointer;
+}
+.icon-btn:hover { background: var(--bad-bg); color: var(--neg); }
+.history-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; }
+.history-foot .link { padding: 0; }
+.history-empty { margin: 24px 0; text-align: center; }
+@media (max-width: 520px) {
+  .factors li { grid-template-columns: 1fr 84px; }
+  .history-list li { flex-wrap: wrap; }
+  .modal-backdrop { padding: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop, .modal, .report-spinner, .factors.animated .bar, .verdict-slot, .collapsible,
+  .collapsible-inner, .history-btn { transition: none !important; }
+  .report-in { animation: none; }
+  .collapsible.open > .collapsible-inner { overflow: visible; }
+}
