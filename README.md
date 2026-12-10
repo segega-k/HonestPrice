@@ -19,8 +19,8 @@ University AI project. Map and geo data © OpenStreetMap contributors (ODbL).
   new building, elevator, parking, layout (studio, euro-2…), living area, kitchen, bathrooms, balcony.
 - Free-text description: the model was trained on listing texts and reads words like «евроремонт», «новостройка».
 - Two pricing models to choose from: **v1** — the ML team's model, from the market average; **v2** — from the
-  typical price of such a property in its district, adjusted by the listing's features (more accurate on
-  apartments and houses, see `docs/ml/MODEL_VERSIONS.md`).
+  typical price of such a property in its district, adjusted by the listing's features (area, location within
+  the district, condition…); same accuracy, clearer explanation — see `docs/ml/MODEL_VERSIONS.md`.
 - Client- and server-side validation with clear messages; the result is marked "outdated" when the inputs change.
 
 **Map**

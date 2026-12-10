@@ -57,37 +57,40 @@ center took most of the credit for what is really the difference between distric
 strongly correlated, −0.61 on Tashkent apartments). v2 starts from the district:
 
 ```
-price = typical price of this property type in this district × correction by LightGBM
-          apartments: district median price per m² × area
-          houses:     district median house price
+price = typical price of an apartment / a house in this district × correction by LightGBM
 ```
 
-- The district medians are shrunk towards the city and the whole dataset for districts with few listings
+- **The base is the district's typical price, not "price per m² × area".** The model learns how the price grows
+  with the area — and that a square metre gets cheaper in big flats — instead of a fixed formula. The district's
+  price per m² is one of its features. Same flat in Yashnobod: 40 m² → $64,399 ($1,610/m²), 65 m² → $87,539,
+  90 m² → $106,749, 120 m² → $137,654 ($1,147/m²).
+- **Distance to the center is local:** relative to the district's typical distance (and can only lower the price
+  as it grows). The district itself already carries its share of the distance effect.
+- District medians are shrunk towards the city and the whole dataset for districts with few listings
   (weight n / (n + 30)), computed inside each cross-validation fold.
-- Distance to the center is relative to the district's typical distance.
 - "Urgent" is not a feature. Keyword patterns are cleaner (a bare «ремонт» used to match «требует ремонта» too)
   and their direction is fixed by monotone constraints (renovation, furniture, parking, metro, first line can only
   raise the price; «без ремонта / коробка» can only lower it).
 - Trained by `ml/v2/train_v2.py` on the **same unchanged dataset** (`ml/data/all_listings.csv`, SHA-256
   `13b36a35…`, read-only) with the same cleaning and the same 5 folds as v1; v1 is cross-validated alongside on
-  those folds and reproduces the ML team's numbers exactly. Two choices (houses without per-m², shrink 30) were
-  picked among 4 variants on that CV.
+  those folds and reproduces the ML team's numbers exactly.
 
 | | v1 | v2 |
 |---|---|---|
-| Median error, all | 12.2% | **11.9%** |
-| MAPE | **20.4%** | 20.5% |
-| Mean error | **$30,100** | $30,494 |
-| R² (log) | **0.832** | 0.831 |
-| Error ≤ 15% | 58.1% | **59.5%** |
-| Apartments, median error | 10.5% | **10.2%** |
-| Tashkent apartments, median error | 10.2% | **9.7%** |
-| Houses, median error | 22.7% | **21.7%** |
-| Plots, median error | 43.1% | **40.7%** |
+| Median error, all | 12.2% | 12.2% |
+| MAPE | **20.4%** | 20.8% |
+| Mean error | **$30,100** | $30,378 |
+| R² (log) | **0.832** | 0.824 |
+| Error ≤ 15% | 58.1% | **58.4%** |
+| Apartments, median error | 10.5% | **10.4%** |
+| Tashkent apartments, median error | 10.2% | **9.9%** |
+| Houses, median error | 22.7% | 22.7% |
+| Plots, median error | **43.1%** | 44.8% |
 
-Effect on the explanation (Tashkent apartments, mean effect on the price): distance to the center **±19% → ±9%**;
-«ремонт» in the text when present **+1.1% → +1.9%**, «мебель» **+2.4% → +2.8%**. v2's explanation starts from
-"the typical price of such a property in this district".
+The accuracy is the same as v1's (slightly better on apartments, slightly worse on the mean error); the gain is
+the explanation. Tashkent apartments, mean effect on the price: location **±19% → ±12%** (distance alone ±11%);
+the area is an explained factor instead of a hidden multiplier. v2's explanation starts from "the typical price
+of such a property in this district" and does not repeat the district as a factor.
 
 Both models are served by `ml/service`; the user picks one on the website (`POST /predict?model=v1|v2`). v1 stays
 exactly as delivered. Report: [`ml/v2/metrics_v2.json`](../../ml/v2/metrics_v2.json); v2 files are pinned in
