@@ -98,6 +98,8 @@ export function propertySentences({ request: r, yearBuilt, isNewBuilding }: List
   if (yearBuilt != null) s.push(`Год постройки: ${yearBuilt}.`);
   if (!isHouse && r.has_elevator != null) s.push(r.has_elevator ? 'Есть лифт.' : 'Лифта нет.');
   if (r.has_parking != null) s.push(r.has_parking ? 'Есть парковка.' : 'Машиноместа нет.');
+  // «первая линия» is what sellers write; the negative must not contain it («первой линии» does not match)
+  if (isHouse && r.is_first_line != null) s.push(r.is_first_line ? 'Первая линия.' : 'Не на первой линии.');
   if (!isHouse && r.layout) s.push(`Планировка: ${LABELS.layouts[r.layout].toLowerCase()}.`);
 
   const areas = [

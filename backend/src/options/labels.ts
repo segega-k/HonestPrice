@@ -94,3 +94,6 @@ export const FACTOR_LABELS: Record<FactorKey, string> = {
   first_line: 'Первая линия',
   listing: 'Описание',
 };
+
+/** The factor that sums the effects of things the form does not ask about. */
+export const OTHER_FACTOR_LABEL = 'Прочие факторы';

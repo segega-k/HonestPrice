@@ -97,6 +97,8 @@ export class EstimateRequestDto implements EstimateRequest {
   @IsOptional() @IsBoolean() has_parking?: boolean | null;
   @ApiPropertyOptional({ ...optional, description: 'Только для квартиры' })
   @IsOptional() @IsBoolean() has_elevator?: boolean | null;
+  @ApiPropertyOptional({ ...optional, description: 'Только для дома: первая линия (фасад на дорогу)' })
+  @IsOptional() @IsBoolean() is_first_line?: boolean | null;
 
   @ApiPropertyOptional({
     ...optional,

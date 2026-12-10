@@ -124,8 +124,6 @@ export function translateValue(v: string): string {
     .replace(/^да$/i, 'Yes')
     .replace(/^нет$/i, 'No')
     .replace(/^(\d+) из (\d+)$/, '$1 of $2')
-    .replace(/^упомянуто в описании$/, 'mentioned in the description')
-    .replace(/^(\d+) символов$/, '$1 characters')
     .replace(/^(\d+),(\d) км до центра$/, '$1.$2 km to the center')
     .replace(/^(\d+) эт\.$/, '$1 floors')
     .replace(/^м\. /, 'metro ')

@@ -76,7 +76,7 @@ export function requiredFields(f: FormState): NumField[] {
 
 /** Fields that only apply to one property type; values for the other type are ignored. */
 const APARTMENT_ONLY: (keyof FormState)[] = ['floor', 'layout', 'balcony', 'is_new_building', 'has_elevator'];
-const HOUSE_ONLY: (keyof FormState)[] = ['land_area'];
+const HOUSE_ONLY: (keyof FormState)[] = ['land_area', 'is_first_line'];
 
 export function isApplicable(f: FormState, k: keyof FormState): boolean {
   if (f.property_type === 'apartment') return !HOUSE_ONLY.includes(k);

@@ -48,6 +48,7 @@ The form starts with the "Apartment / House" switch. Required fields, renovation
 | New building | `is_new_building` | yes / no | no | apartment |
 | Elevator | `has_elevator` | yes / no | no | apartment |
 | Parking | `has_parking` | yes / no | no | all |
+| First line (faces a main road) | `is_first_line` | yes / no | no | house |
 | Layout | `layout` | studio / euro-2 / euro-3 / euro-4 / separate / adjoining / adjoining-separate / multi-level / small-family flat | no | apartment |
 | Living area | `living_area` | 5–1500 m² | no | all |
 | Kitchen | `kitchen_area` | 2–100 m² | no | all |
@@ -134,7 +135,7 @@ The model reads listing columns (as in `ml/data/all_listings.csv`); the ML team'
 
 The model has no columns for anything else, but it looks for words in the listing text (`TEXT_FLAGS` in `ml/train.py`: renovation, furniture, new building, bare walls, parking, metro, "urgent", "first line") and uses its length. So the backend (`backend/src/estimate/listing-text.ts`) writes into `description`, after the user's text:
 
-- renovation, furniture, new building, wall material, year built, elevator, parking, layout, living area and kitchen, bathroom, balcony — as sentences the way sellers write them («Евроремонт.», «Полностью с мебелью.», «Кирпичный дом.»);
+- renovation, furniture, new building, wall material, year built, elevator, parking, first line (houses), layout, living area and kitchen, bathroom, balcony — as sentences the way sellers write them («Евроремонт.», «Полностью с мебелью.», «Кирпичный дом.»);
 - every distance: metro, school, mall, bazaar, hospital, major road, city center.
 
 The wording makes a word switch a model flag on only when it is true: negatives do not contain the positive word («не меблирована», «машиноместа нет», «вторичный фонд»), a metro station farther than 1.5 km is called «станция», not «метро», and a place name containing a word from the model's vocabulary (e.g. «Школа робототехники» → «техник») is left out. `listing-text.spec.ts` checks the patterns against `ml/train.py`.
@@ -162,6 +163,7 @@ Example `ModelFeatures`:
 - The price is computed as in `ml/predict.py`: `exp` of the model's prediction of log(price); `low_usd`/`high_usd` — the 80% interval from cross-validation errors.
 - The explanation — LightGBM contributions (SHAP, in log price) grouped into the factors `FACTOR_KEYS` (`area`, `land_area`, `rooms`, `floor`, `location`, `district`, `property_type`, `renovation`, `furnishing`, `new_building`, `parking`, `metro`, `urgent`, `first_line`, `listing`) and converted to dollars one by one, biggest first: `base_usd + Σ impact_usd = price_usd` exactly.
 - The backend checks the response (`validatePrediction`) and returns `502` if it is broken.
+- In `EstimateResponse.explanation` the user sees only factors about what the form asks. The effects of the rest — urgent sale and the listing text itself (`urgent`, `listing`), first line for an apartment, new building for a house — are summed into one factor `other` («Прочие факторы», always last), so the factors still add up to the price.
 
 Accuracy (5-fold CV, the ML team's report): apartments — median error 10.5%, houses — 22.7%. How the model was chosen: [`docs/ml/MODEL_VERSIONS.md`](ml/MODEL_VERSIONS.md).
 

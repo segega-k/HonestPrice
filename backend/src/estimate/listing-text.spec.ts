@@ -133,6 +133,16 @@ describe('listing text for the model', () => {
     expect(text).toContain('Дом не меблирован.');
   });
 
+  it('writes «первая линия» for a house only, and its negative does not switch the flag on', () => {
+    const yes = listingText(facts({ property_type: 'house', floor: null, is_first_line: true }));
+    expect(yes).toContain('Первая линия.');
+    expect(modelFlags(yes)).toContain('first_line');
+    const no = listingText(facts({ property_type: 'house', floor: null, is_first_line: false }));
+    expect(no).toContain('Не на первой линии.');
+    expect(modelFlags(no)).not.toContain('first_line');
+    expect(listingText(facts({ is_first_line: true }))).not.toMatch(/линия|линии/);
+  });
+
   it("keeps the user's own text first", () => {
     expect(listingText(facts({ description: 'Срочно! Вид на горы.' })).startsWith('Срочно! Вид на горы.\n')).toBe(true);
   });
