@@ -5,13 +5,13 @@
 | Version | Changes |
 |---|---|
 | v0.12 | model choice: `model: 'v1' \| 'v2'` in the estimate request (default `v1`; website names: «Рыночная» / «Районная», Market / Neighbourhood); model v2 = v1 + district model ensemble (`ml/v2`); `model_id` and `explanation.base_scope` in the response |
-| v0.11 | the ML team's model is integrated (`ml/`): `ModelFeatures` = listing columns; everything else from the form and all distances go into the `description` text; "Description" field in the form; explanation factors `FACTOR_KEYS`; house area up to 2000 m² |
+| v0.11 | the main model is integrated (`ml/`): `ModelFeatures` = listing columns; everything else from the form and all distances go into the `description` text; "Description" field in the form; explanation factors `FACTOR_KEYS`; house area up to 2000 m² |
 | v0.10 | hospitals layer and nearest hospital (`nearest_hospital`, `/geo/pois?kind=hospital`) |
 | v0.9 | markets layer and nearest market (`nearest_market`, `/geo/pois?kind=market`); more shopping malls |
 | v0.8 | nearest school, mall and major road; school and mall layers; road network for the "Roads" map mode |
 | v0.7 | building year and floors from the Age Tashkent map (`year_source`); year on every building (`/geo/buildings`) |
 | v0.6 | address search, map layers (metro stations, district boundaries); the nearest metro station got coordinates |
-| v0.5 | rent replaced by sale; ML service removed from the repo (built by the ML team); price per m² added |
+| v0.5 | rent replaced by sale; ML service removed from the repo (built separately); price per m² added |
 | v0.4 | elevator added; layout moved to the extra parameters |
 | v0.3 | plot area (sotka) for houses |
 | v0.2 | "Apartment / House" and layout added; "who rents out" and the appliance list removed |
@@ -19,7 +19,7 @@
 The source of truth in code is [`shared/contract.ts`](../shared/contract.ts): it describes both the frontend API and `ModelFeatures` / `Prediction` for the ML service. Server-side request validation: `backend/src/estimate/estimate.dto.ts`. Any contract change: edit these files in one PR and bump `CONTRACT_VERSION`.
 
 ```
-[React]  --EstimateRequest-->  [NestJS]  --ModelFeatures-->  [ml/service → the ML team's model]
+[React]  --EstimateRequest-->  [NestJS]  --ModelFeatures-->  [ml/service → main / backup model]
   map + form                    validation, geo enrichment,        price + SHAP explanation
                                 listing text for the model
          <--EstimateResponse--  rate, verdict, labels   <--Prediction--
@@ -109,27 +109,27 @@ Error codes: `400` — invalid data, `422` — point outside Tashkent, `429` —
 
 ## 4. ML service and model
 
-The model was built by the ML team: LightGBM trained on 3291 sale listings from salomuy.uz (`ml/`). **The model and the ML team's code are never changed** — `ml/models/model_sale.joblib`, `ml/train.py`, `ml/predict.py`, `ml/metrics.json`, the dataset `ml/data/`; their SHA-256 are pinned in `ml/MODEL_SHA256SUMS`, the service does not start and the tests fail if a file changes. The backend and the frontend are adapted to the model, not the other way round.
+The main model (v1) is LightGBM trained on 3291 sale listings from salomuy.uz (`ml/`). **The main model and its training code are never changed** — `ml/models/model_sale.joblib`, `ml/train.py`, `ml/predict.py`, `ml/metrics.json`, the dataset `ml/data/`; their SHA-256 are pinned in `ml/MODEL_SHA256SUMS`, the service does not start and the tests fail if a file changes. The backend and the frontend are adapted to the model, not the other way round.
 
 `ml/service` is an HTTP wrapper (FastAPI) around the model; its address is the backend's `ML_SERVICE_URL` (default `http://localhost:8000`):
 
 - `POST /predict?model=v1|v2` — body `ModelFeatures`, response `Prediction` (default `v1`);
 - `GET /health` — `{ "status": "ok", "model_version": "LightGBM sale · 246d7da5", "model_sha256": "…", "models": { "v1": …, "v2": … } }`;
 - `GET /models` — `[{ id, version, median_error_pct: { apartment, house } }]`;
-- `GET /model` — the ML team's `metrics.json` (model comparison, accuracy by type).
+- `GET /model` — the training report `metrics.json` (model comparison, accuracy by type).
 
 Two models share the same input (`ModelFeatures`) and output (`Prediction`):
 
 | `model` | What it is | Base of the explanation |
 |---|---|---|
-| `v1` | the ML team's LightGBM, `ml/models/model_sale.joblib`, unchanged | average over all listings (`base_scope: market`) |
-| `v2` | ensemble: ½ · log(v1) + ½ · log(district model — the district's typical price × LightGBM correction, `ml/v2/models/model_sale_v2.joblib`); trained on the same unchanged dataset | typical price of such a property in its district (`base_scope: district`); the district is not repeated as a factor |
+| `v1` | main model: LightGBM, `ml/models/model_sale.joblib`, unchanged | average over all listings (`base_scope: market`) |
+| `v2` | backup model, ensemble: ½ · log(v1) + ½ · log(district model — the district's typical price × LightGBM correction, `ml/v2/models/model_sale_v2.joblib`); trained on the same unchanged dataset | typical price of such a property in its district (`base_scope: district`); the district is not repeated as a factor |
 
 Comparison and how v2 works: [`docs/ml/MODEL_VERSIONS.md`](ml/MODEL_VERSIONS.md).
 
 ### What the model gets
 
-The model reads listing columns (as in `ml/data/all_listings.csv`); the ML team's `train.build_features` turns them into features:
+The model reads listing columns (as in `ml/data/all_listings.csv`); the training code's `train.build_features` turns them into features:
 
 | `ModelFeatures` | From |
 |---|---|
@@ -177,7 +177,7 @@ Example `ModelFeatures`:
 - The backend checks the response (`validatePrediction`) and returns `502` if it is broken.
 - In `EstimateResponse.explanation` the user sees only factors about what the form asks. The effects of the rest — urgent sale and the listing text itself (`urgent`, `listing`), first line for an apartment, new building for a house — are summed into one factor `other` («Прочие факторы», always last), so the factors still add up to the price.
 
-Accuracy (5-fold CV, the ML team's report): apartments — median error 10.5%, houses — 22.7%. How the model was chosen: [`docs/ml/MODEL_VERSIONS.md`](ml/MODEL_VERSIONS.md).
+Accuracy (5-fold CV, training report): apartments — median error 10.5%, houses — 22.7%. How the model was chosen: [`docs/ml/MODEL_VERSIONS.md`](ml/MODEL_VERSIONS.md).
 
 ## 5. Dataset
 

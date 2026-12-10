@@ -10,8 +10,8 @@ University AI project. Map and geo data © OpenStreetMap contributors (ODbL).
 
 - **Estimate:** price in USD and UZS, price per m², 80% range, verdict on an offered price (below / within /
   above market) and a dollar-by-dollar explanation (SHAP) — in an animated report dialog.
-- **Two models:** **Market** (v1, default) — the ML team's LightGBM; **Neighbourhood** (v2) — v1 averaged with a
-  district model, slightly more accurate. See [`docs/ml/MODEL_VERSIONS.md`](docs/ml/MODEL_VERSIONS.md).
+- **Two models:** the **main model** (v1, «Market», default) — LightGBM; the **backup model** (v2,
+  «Neighbourhood») — the main model averaged with a district model, slightly more accurate. See [`docs/ml/MODEL_VERSIONS.md`](docs/ml/MODEL_VERSIONS.md).
 - **Map:** address search, location card with the nearest metro, school, mall, bazaar, hospital and major road;
   building year and floors prefilled from the city's Age Tashkent map; layers; views Standard / Roads (live Yandex
   traffic) / Building years.
@@ -21,13 +21,13 @@ University AI project. Map and geo data © OpenStreetMap contributors (ODbL).
 
 ```
 frontend/   React + Vite + Leaflet          backend/   NestJS API (/api/v1, Swagger: /api/docs)
-shared/     contract.ts — all API types      ml/        the ML team's model, code and dataset (never edited)
-ml/v2/      model v2                         ml/service FastAPI service for both models
+shared/     contract.ts — all API types      ml/        main model, its code and dataset (never edited)
+ml/v2/      backup model                     ml/service FastAPI service for both models
 scripts/    build_reference_data.py          data/reference  OpenStreetMap layers
 docs/       CONTRACT.md (API and model contract), ml/MODEL_VERSIONS.md
 ```
 
-The ML team's files are pinned by SHA-256 in `ml/MODEL_SHA256SUMS`: the service won't start and the tests fail if
+The main model's files are pinned by SHA-256 in `ml/MODEL_SHA256SUMS`: the service won't start and the tests fail if
 any of them changes. The backend writes the form answers and distances into the listing text the model reads
 (`backend/src/estimate/listing-text.ts`); details in [`docs/CONTRACT.md`](docs/CONTRACT.md) §4.
 

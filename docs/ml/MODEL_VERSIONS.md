@@ -1,8 +1,8 @@
 # How the model evolved
 
-All numbers come from the ML team's report [`ml/metrics.json`](../../ml/metrics.json) (5-fold cross-validation on 3209 sale listings after cleaning).
+All numbers come from the training report [`ml/metrics.json`](../../ml/metrics.json) (5-fold cross-validation on 3209 sale listings after cleaning).
 
-Steps 1–4 below describe the ML team's path to v1 (`ml/models/model_sale.joblib`, SHA-256 `246d7da5…`); the intermediate candidates were not saved and are not part of the project. Model v2 is described further down.
+Steps 1–4 below describe the path to the main model (v1) (`ml/models/model_sale.joblib`, SHA-256 `246d7da5…`); the intermediate candidates were not saved and are not part of the project. The backup model (v2) is described further down.
 
 ## Versions
 
@@ -50,9 +50,9 @@ The website estimates apartments and houses; the model knows plots too, but with
 | Tashkent / not Tashkent | 1.9% |
 | Number of photos | 1.4% |
 
-## Model v2 — v1 + district model ensemble (`ml/v2`)
+## Backup model (v2) — main model + district model ensemble (`ml/v2`)
 
-On the website the two models are «Рыночная» / Market (v1, the default) and «Районная» / Neighbourhood (v2).
+On the website: the main model is «Рыночная» / Market (v1, the default), the backup model «Районная» / Neighbourhood (v2).
 
 v2 averages two models that make different mistakes:
 
@@ -60,7 +60,7 @@ v2 averages two models that make different mistakes:
 log(price v2) = ½ · log(v1) + ½ · log(district model)
 ```
 
-- **v1** — the ML team's LightGBM, used exactly as delivered (`ml/models/model_sale.joblib`).
+- **v1, the main model** — LightGBM, used exactly as it is (`ml/models/model_sale.joblib`).
 - **District model** — starts from the typical price of an apartment / a house in the district and corrects it:
   - the base is the district's typical price, **not** "price per m² × area": the model learns how the price grows
     with the area and that a square metre gets cheaper in big flats (same flat in Yashnobod: 40 m² → $1,610/m²,
@@ -77,7 +77,7 @@ average of v1 and the district model is the only change that beat v1 on **both**
 different models is a standard way to cut the error on small tabular datasets.
 
 Two checks, the same for every model:
-- **random CV** — the ML team's 5 folds (v1 reproduces their numbers exactly);
+- **random CV** — the same 5 folds as the main model's training (v1 reproduces their numbers exactly);
 - **spatial CV** — 5 folds over ~1.5 km map cells, so the listings next to a test one are never in training
   (random folds can flatter models that learn from neighbours).
 
@@ -100,11 +100,11 @@ it starts from "the typical price of such a property in this district". Trained 
 **unchanged dataset** (SHA-256 `13b36a35…`, read-only, checked before and after). Report:
 [`ml/v2/metrics_v2.json`](../../ml/v2/metrics_v2.json); v2 files are pinned in `ml/v2/MODEL_SHA256SUMS`.
 
-## Next versions (the ML team's plan)
+## Next versions
 
 - more houses and plots (1000+ of each type) → separate models per type;
 - renovation, building type, year built, distances to the metro and schools as separate fields (the website now sends them as text, see `docs/CONTRACT.md` §4);
 - hyperparameter tuning (Optuna), comparison with CatBoost / XGBoost: −1–2 pp expected;
 - retraining on fresh data every 1–3 months; a rent model once rent listings are collected.
 
-A new model version enters the project only as a whole from the ML team: replace the files in `ml/`, update `ml/MODEL_SHA256SUMS` and add a row to the table above.
+A new version of the main model enters the project only as a whole: replace the files in `ml/`, update `ml/MODEL_SHA256SUMS` and add a row to the table above.
