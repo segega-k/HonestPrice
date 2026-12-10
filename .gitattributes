@@ -1,1 +1,11 @@
 * text=auto eol=lf
+
+# Files delivered by the ML team are stored byte for byte (no line-ending conversion):
+# their SHA-256 is pinned in ml/MODEL_SHA256SUMS and checked by the ML service and its tests.
+ml/README.md -text
+ml/train.py -text
+ml/predict.py -text
+ml/metrics.json -text
+ml/models/** -text
+ml/data/** -text
+*.docx binary

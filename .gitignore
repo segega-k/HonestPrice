@@ -7,3 +7,9 @@ data/interim/
 .DS_Store
 .idea/
 .vscode/
+
+# Python (ML service)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
