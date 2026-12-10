@@ -1,5 +1,6 @@
 import type {
   ApiError,
+  BuildingsTileResponse,
   DistrictsResponse,
   EstimateRequest,
   EstimateResponse,
@@ -7,6 +8,9 @@ import type {
   GeoSearchResponse,
   MetroStationsResponse,
   OptionsResponse,
+  PoiKind,
+  PoisResponse,
+  RoadsResponse,
 } from '@contract';
 
 const BASE = '/api/v1';
@@ -74,7 +78,11 @@ export const api = {
     request<GeoLookupResponse>(`/geo/lookup?lat=${lat}&lon=${lon}`, { signal }),
   search: (q: string, signal?: AbortSignal) =>
     request<GeoSearchResponse>(`/geo/search?q=${encodeURIComponent(q)}`, { signal }),
+  buildings: (x: number, y: number, signal?: AbortSignal) =>
+    request<BuildingsTileResponse>(`/geo/buildings?x=${x}&y=${y}`, { signal }),
   metro: () => request<MetroStationsResponse>('/geo/metro'),
+  pois: (kind: PoiKind) => request<PoisResponse>(`/geo/pois?kind=${kind}`),
+  roads: () => request<RoadsResponse>('/geo/roads'),
   districts: () => request<DistrictsResponse>('/geo/districts'),
   estimate: (body: EstimateRequest) =>
     request<EstimateResponse>('/estimate', { method: 'POST', body: JSON.stringify(body) }),

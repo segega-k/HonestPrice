@@ -1,5 +1,5 @@
 import type { Currency, EstimateRequest, LatLon, Layout, Option, OptionsResponse, PropertyType } from '@contract';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { type FormErrors, parseNum } from '../validation';
 
 /** Raw form state: strings for inputs, '' = not filled. */
@@ -94,6 +94,8 @@ interface Props {
   /** Why the submit button is disabled (no point, invalid form, …); null = can submit. */
   disabledReason: string | null;
   loading: boolean;
+  /** Notes under fields that were filled automatically (e.g. year from the building map). */
+  hints?: Partial<Record<keyof FormState, string>>;
 }
 
 const YES_NO: Option[] = [
@@ -117,8 +119,24 @@ const ADVANCED: (keyof FormState)[] = [
 
 const ROOMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-export function ApartmentForm({ options, value: f, onChange, onSubmit, errors, disabledReason, loading }: Props) {
+const NO_HINTS: Partial<Record<keyof FormState, string>> = {};
+
+export function ApartmentForm({
+  options,
+  value: f,
+  onChange,
+  onSubmit,
+  errors,
+  disabledReason,
+  loading,
+  hints = NO_HINTS,
+}: Props) {
   const [showMore, setShowMore] = useState(false);
+  // «Год постройки» is in the collapsed section: open it when the year has just been filled in from the map
+  const autoYear = hints.year_built ? f.year_built : '';
+  useEffect(() => {
+    if (autoYear) setShowMore(true);
+  }, [autoYear]);
   const [touched, setTouched] = useState<Partial<Record<keyof FormState, boolean>>>({});
   const uid = useId();
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => onChange({ ...f, [k]: v });
@@ -144,12 +162,18 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, errors, d
       </small>
     ) : null;
   };
+  const hintNode = (k: keyof FormState) =>
+    hints[k] && !visibleError(k) ? (
+      <small className="field-hint" id={`${uid}-${k}-hint`}>
+        {hints[k]}
+      </small>
+    ) : null;
   const a11y = (k: keyof FormState) => {
     const e = visibleError(k);
     return {
       id: `${uid}-${k}`,
       'aria-invalid': e ? true : undefined,
-      'aria-describedby': e ? `${uid}-${k}-err` : undefined,
+      'aria-describedby': e ? `${uid}-${k}-err` : hints[k] ? `${uid}-${k}-hint` : undefined,
       onBlur: () => touch(k),
     };
   };
@@ -159,7 +183,7 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, errors, d
     label: string,
     props: React.InputHTMLAttributes<HTMLInputElement> = {},
   ) => (
-    <div className={visibleError(k) ? 'field invalid' : 'field'}>
+    <div className={visibleError(k) ? 'field invalid' : hints[k] ? 'field auto' : 'field'}>
       <label htmlFor={`${uid}-${k}`}>{label}</label>
       <input
         type="number"
@@ -170,6 +194,7 @@ export function ApartmentForm({ options, value: f, onChange, onSubmit, errors, d
         {...props}
       />
       {errorNode(k)}
+      {hintNode(k)}
     </div>
   );
 
