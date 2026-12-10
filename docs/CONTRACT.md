@@ -1,145 +1,145 @@
-# Контракт HonestPrice v0.11
+# HonestPrice contract v0.11
 
-**Рынок: продажа и покупка жилья в Ташкенте.** Цены везде указаны за объект целиком, в USD.
+**Market: sale and purchase of residential property in Tashkent.** All prices are for the whole property, in USD.
 
-| Версия | Изменения |
+| Version | Changes |
 |---|---|
-| v0.11 | подключена модель ML-команды (`ml/`): `ModelFeatures` = колонки объявления, всё остальное из формы и все расстояния — в текст `description`; поле «Описание» в форме; факторы объяснения `FACTOR_KEYS`; площадь дома до 2000 м² |
-| v0.10 | слой и ближайшая больница (`nearest_hospital`, `/geo/pois?kind=hospital`) |
-| v0.9 | слой и ближайший рынок (`nearest_market`, `/geo/pois?kind=market`); расширен список ТЦ |
-| v0.8 | ближайшие школа, ТЦ и магистраль; слои школ и ТЦ; дорожная сеть для режима «Дороги» |
-| v0.7 | год постройки и этажность дома по карте Age Tashkent (`year_source`); года на каждом доме (`/geo/buildings`) |
-| v0.6 | поиск адреса, слои карты (станции метро, границы районов); у ближайшего метро появились координаты |
-| v0.5 | рынок аренды заменён на продажу; ML-сервис убран из репозитория (его делает ML-команда); добавлена цена за м² |
-| v0.4 | добавлен лифт; планировка перенесена в дополнительные параметры |
-| v0.3 | добавлена площадь участка (сотки) для домов |
-| v0.2 | добавлены «Квартира / Дом» и планировка; убраны «Кто сдаёт» и список техники |
+| v0.11 | the ML team's model is integrated (`ml/`): `ModelFeatures` = listing columns; everything else from the form and all distances go into the `description` text; "Description" field in the form; explanation factors `FACTOR_KEYS`; house area up to 2000 m² |
+| v0.10 | hospitals layer and nearest hospital (`nearest_hospital`, `/geo/pois?kind=hospital`) |
+| v0.9 | markets layer and nearest market (`nearest_market`, `/geo/pois?kind=market`); more shopping malls |
+| v0.8 | nearest school, mall and major road; school and mall layers; road network for the "Roads" map mode |
+| v0.7 | building year and floors from the Age Tashkent map (`year_source`); year on every building (`/geo/buildings`) |
+| v0.6 | address search, map layers (metro stations, district boundaries); the nearest metro station got coordinates |
+| v0.5 | rent replaced by sale; ML service removed from the repo (built by the ML team); price per m² added |
+| v0.4 | elevator added; layout moved to the extra parameters |
+| v0.3 | plot area (sotka) for houses |
+| v0.2 | "Apartment / House" and layout added; "who rents out" and the appliance list removed |
 
-Источник истины в коде — [`shared/contract.ts`](../shared/contract.ts): там описаны и API для фронтенда, и `ModelFeatures` / `Prediction` для ML-сервиса. Проверка запросов на сервере — `backend/src/estimate/estimate.dto.ts`. Любое изменение контракта: правим эти файлы в одном PR и повышаем `CONTRACT_VERSION`.
+The source of truth in code is [`shared/contract.ts`](../shared/contract.ts): it describes both the frontend API and `ModelFeatures` / `Prediction` for the ML service. Server-side request validation: `backend/src/estimate/estimate.dto.ts`. Any contract change: edit these files in one PR and bump `CONTRACT_VERSION`.
 
 ```
-[React]  --EstimateRequest-->  [NestJS]  --ModelFeatures-->  [ml/service → модель ML-команды]
-  карта + форма                 валидация, геообогащение,          цена + SHAP-объяснение
-                                текст объявления для модели
-         <--EstimateResponse--  курс, вердикт, подписи  <--Prediction--
+[React]  --EstimateRequest-->  [NestJS]  --ModelFeatures-->  [ml/service → the ML team's model]
+  map + form                    validation, geo enrichment,        price + SHAP explanation
+                                listing text for the model
+         <--EstimateResponse--  rate, verdict, labels   <--Prediction--
 ```
 
 ---
 
-## 1. Что вводит пользователь
+## 1. What the user enters
 
-Форма начинается с переключателя «Квартира / Дом». Сразу видны обязательные поля, ремонт и мебель, остальное спрятано под «Дополнительные параметры». Незаполненное поле = `null` («не знаю»).
+The form starts with the "Apartment / House" switch. Required fields, renovation, furniture and the description are visible at once; the rest is under "Extra parameters". An empty field = `null` ("not sure").
 
-| Поле | Код | Значения | Обяз. | Для кого |
+| Field | Code | Values | Required | Applies to |
 |---|---|---|---|---|
-| Тип жилья | `property_type` | квартира / дом | **да** | все |
-| Точка на карте | `location` | lat, lon | **да** | все |
-| Комнат | `rooms` | 1–10 | **да** | все |
-| Общая площадь | `total_area` | квартира 10–500 м², дом 10–2000 м²; не меньше 8 м² на комнату | **да** | все |
-| Этаж | `floor` | 1–60, ≤ этажности | **да** | квартира |
-| Этажей в доме | `floors_total` | 1–60 | **да** | все |
-| Площадь участка | `land_area` | 0.5–100 соток | нет | дом |
-| Ремонт | `renovation` | требует ремонта / косметический / евроремонт / дизайнерский | нет | все |
-| Мебель | `furnishing` | без мебели / частично / полностью | нет | все |
-| Описание | `description` | свободный текст, до 2000 символов | нет | все |
-| *Дополнительно:* | | | | |
-| Материал стен | `building_type` | панельный / кирпичный / монолитный / блочный / другой | нет | все |
-| Год постройки | `year_built` | 1900–2030 | нет | все |
-| Новостройка | `is_new_building` | да / нет | нет | квартира |
-| Лифт | `has_elevator` | да / нет | нет | квартира |
-| Парковка | `has_parking` | да / нет | нет | все |
-| Планировка | `layout` | студия / евродвушка / евротрёшка / евро-четырёхкомнатная / раздельная / смежная / смежно-раздельная / многоуровневая / малосемейка | нет | квартира |
-| Жилая площадь | `living_area` | 5–1500 м² | нет | все |
-| Кухня | `kitchen_area` | 2–100 м² | нет | все |
-| Санузел | `bathroom_type` | раздельный / совмещённый | нет | все |
-| Санузлов | `bathrooms_count` | 1–5 | нет | все |
-| Балкон | `balcony` | нет / балкон / лоджия | нет | квартира |
-| Предложенная цена | `offered_price` | сумма + USD/UZS | нет | все (не признак модели, нужна для вердикта) |
+| Property type | `property_type` | apartment / house | **yes** | all |
+| Point on the map | `location` | lat, lon | **yes** | all |
+| Rooms | `rooms` | 1–10 | **yes** | all |
+| Total area | `total_area` | apartment 10–500 m², house 10–2000 m²; at least 8 m² per room | **yes** | all |
+| Floor | `floor` | 1–60, ≤ floors in the building | **yes** | apartment |
+| Floors in the building | `floors_total` | 1–60 | **yes** | all |
+| Plot area | `land_area` | 0.5–100 sotka (1 sotka = 100 m²) | no | house |
+| Renovation | `renovation` | needs repair / cosmetic / euro renovation / designer | no | all |
+| Furniture | `furnishing` | none / partly / fully | no | all |
+| Description | `description` | free text, up to 2000 characters | no | all |
+| *Extra parameters:* | | | | |
+| Wall material | `building_type` | panel / brick / monolithic / block / other | no | all |
+| Year built | `year_built` | 1900–2030 | no | all |
+| New building | `is_new_building` | yes / no | no | apartment |
+| Elevator | `has_elevator` | yes / no | no | apartment |
+| Parking | `has_parking` | yes / no | no | all |
+| Layout | `layout` | studio / euro-2 / euro-3 / euro-4 / separate / adjoining / adjoining-separate / multi-level / small-family flat | no | apartment |
+| Living area | `living_area` | 5–1500 m² | no | all |
+| Kitchen | `kitchen_area` | 2–100 m² | no | all |
+| Bathroom | `bathroom_type` | separate / combined | no | all |
+| Bathrooms | `bathrooms_count` | 1–5 | no | all |
+| Balcony | `balcony` | none / balcony / loggia | no | apartment |
+| Offered price | `offered_price` | amount + USD/UZS | no | all (not a model input, used for the verdict) |
 
-Правила (при нарушении — `400`):
-- студия = 1 комната, евродвушка = 2, евротрёшка = 3, евро-4 = 4 (интерфейс подставляет число комнат сам);
-- этаж ≤ этажности; жилая площадь + кухня ≤ общей; общая площадь ≥ 8 м² на комнату;
-- точка вне 13 районов Ташкента → `422`.
+Rules (violation → `400`):
+- studio = 1 room, euro-2 = 2, euro-3 = 3, euro-4 = 4 (the UI sets the room count itself);
+- floor ≤ floors in the building; living area + kitchen ≤ total area; total area ≥ 8 m² per room; an apartment is at most 500 m²;
+- a point outside the 13 districts of Tashkent → `422`.
 
-## 2. Что бэкенд определяет сам
+## 2. What the backend finds out itself
 
-| Параметр | Как | Источник |
+| Value | How | Source |
 |---|---|---|
-| `district` | точка внутри полигона района | `data/reference/districts.geojson` (OSM) |
-| `dist_metro_m` | до ближайшей из 49 станций, по прямой (haversine) | `data/reference/metro_stations.json` (OSM) |
-| `dist_center_km` | до сквера Амира Темура (41.31108, 69.27966) | константа |
-| `address` | обратное геокодирование | OSM Nominatim |
-| `year_built`, `floors_total` (подсказка в форму, можно изменить) | здание под точкой: сначала карта Age Tashkent (`data_uz`, `floors`), затем теги OSM `start_date`, `building:levels`. Год берётся, только если точка внутри контура здания и год 1800–текущий; иначе `null` | WFS age.tashkent.uz (хокимият Ташкента), Nominatim |
-| `nearest_school`, `nearest_mall`, `nearest_market`, `nearest_hospital` | ближайшие по прямой | `data/reference/schools.json`, `malls.json`, `markets.json`, `hospitals.json` (OSM) |
-| `nearest_major_road` | расстояние до ближайшей магистрали / основной / второстепенной дороги | `data/reference/roads.geojson` (OSM) |
+| `district` | the point is inside the district polygon | `data/reference/districts.geojson` (OSM) |
+| `nearest_metro` | the closest of 49 stations, straight line (haversine) | `data/reference/metro_stations.json` (OSM) |
+| `distance_to_center_km` | to Amir Temur square (41.31108, 69.27966) | constant |
+| `address` | reverse geocoding; for buildings without a street the quarter stands in for it («Гульабад (Ц-26), дом 3») | OSM Nominatim |
+| `year_built`, `floors_total` (prefilled in the form, editable) | the building under the point: first the Age Tashkent map (`data_uz`, `floors`), then OSM tags `start_date`, `building:levels`. A year is taken only if the point is inside the building outline and the year is 1800–now; otherwise `null` | WFS age.tashkent.uz (Tashkent khokimiyat), Nominatim |
+| `nearest_school`, `nearest_mall`, `nearest_market`, `nearest_hospital` | closest, straight line | `data/reference/schools.json`, `malls.json`, `markets.json`, `hospitals.json` (OSM) |
+| `nearest_major_road` | distance to the closest trunk / primary / secondary road | `data/reference/roads.geojson` (OSM) |
+| `is_new_building` | if not given but the year is known: age ≤ 5 years | inferred |
+| USD/UZS rate | Central Bank API, cached for 6 h | cbu.uz |
 
-> Год постройки, найденный по карте, только подставляется в форму: в модель уходит то, что в итоге стоит в поле `year_built`. Расстояния до метро, школы, ТЦ, базара, больницы, дороги и центра попадают в модель **текстом** в `description` (§4); отдельных полей для них в `ModelFeatures` нет. Слои карты нужны только сайту.
-| `is_new_building` | если не указано, а год известен: возраст ≤ 5 лет | вывод |
-| курс USD/UZS | API ЦБ, кэш 6 ч | cbu.uz |
+Everything the backend filled in itself is listed in `derived_fields` (possible values: `year_built`, `is_new_building`).
 
-Всё, что бэкенд заполнил сам, перечисляется в `derived_fields` (возможные значения: `year_built`, `is_new_building`).
+> A year found on the map is only prefilled in the form: the model gets what ends up in `year_built`. The distances to the metro, school, mall, bazaar, hospital, road and the center reach the model **as text** in `description` (§4); `ModelFeatures` has no separate fields for them. The map layers are for the website only.
 
-## 3. API для фронтенда (`/api/v1`)
+## 3. Frontend API (`/api/v1`)
 
-| Метод | Путь | Назначение |
+| Method | Path | Purpose |
 |---|---|---|
-| GET | `/options` | все списки значений с русскими подписями |
-| GET | `/geo/lookup?lat=&lon=` | после клика по карте: адрес, район, метро (с координатами), данные о доме |
-| GET | `/geo/search?q=` | поиск адреса в пределах Ташкента (3–200 символов, до 5 результатов: `label`, `lat`, `lon`) |
-| GET | `/geo/metro` | все станции метро для слоя карты (`name`, `lat`, `lon`) |
-| GET | `/geo/districts` | границы районов (GeoJSON, `properties: { code, name }`) для подсветки района |
-| GET | `/geo/buildings?x=&y=` | здания с известным годом постройки в тайле z=17 (`year`, `floors`, `center`, `outline`) — подписи годов на карте |
-| GET | `/geo/pois?kind=school\|mall\|market\|hospital` | все школы, торговые центры, рынки или больницы для слоёв карты |
-| GET | `/geo/roads` | крупные дороги (GeoJSON, класс дороги OSM) для режима «Дороги»; это дорожная сеть, а не измеренные пробки |
+| GET | `/options` | all value lists with Russian labels (the frontend translates them to English) |
+| GET | `/geo/lookup?lat=&lon=` | after a click on the map: address, district, nearby places, building data |
+| GET | `/geo/search?q=` | address search within Tashkent (3–200 characters, up to 5 results: `label`, `lat`, `lon`) |
+| GET | `/geo/metro` | all metro stations for the map layer (`name`, `lat`, `lon`) |
+| GET | `/geo/districts` | district boundaries (GeoJSON, `properties: { code, name }`) for the district highlight |
+| GET | `/geo/buildings?x=&y=` | buildings with a known year in a z=17 tile (`year`, `floors`, `center`, `outline`) — year labels on the map |
+| GET | `/geo/pois?kind=school\|mall\|market\|hospital` | all schools, shopping malls, markets or hospitals for the map layers |
+| GET | `/geo/roads` | major roads (GeoJSON, OSM road class); used for the distance to the nearest major road |
 | POST | `/estimate` | `EstimateRequest` → `EstimateResponse` |
-| GET | `/health` | состояние бэкенда и ML-сервиса |
+| GET | `/health` | status of the backend and the ML service |
 
-Ответ `/estimate`:
+`/estimate` response:
 - `estimate`: `price_usd`, `price_uzs`, `price_per_m2_usd`, `low_usd`, `high_usd`;
-- `offer_check` (если передана предложенная цена): `offered_usd`, `diff_usd`, `diff_percent`, `verdict` — `below_market` (ниже `low_usd`) / `fair` / `above_market` (выше `high_usd`);
-- `explanation`: `base_usd` и `factors[]` (`feature`, `label`, `value`, `impact_usd`);
+- `offer_check` (if an offered price was sent): `offered_usd`, `diff_usd`, `diff_percent`, `verdict` — `below_market` (below `low_usd`) / `fair` / `above_market` (above `high_usd`);
+- `explanation`: `base_usd` and `factors[]` (`feature`, `label`, `value`, `impact_usd`);
 - `location`, `derived_fields`, `model_version`, `currency_rate`.
 
-Коды ошибок: `400` — неверные данные, `422` — точка вне Ташкента, `429` — слишком много запросов, `502` — ML-сервис вернул ответ, нарушающий контракт (см. §4), `503` — ML-сервис недоступен.
+Error codes: `400` — invalid data, `422` — point outside Tashkent, `429` — too many requests, `502` — the ML service returned a response that breaks the contract (see §4), `503` — the ML service is unavailable.
 
-## 4. ML-сервис и модель
+## 4. ML service and model
 
-Модель сделала ML-команда: LightGBM на 3291 объявлении продажи с salomuy.uz (`ml/`). **Модель и код ML-команды не меняются** — `ml/models/model_sale.joblib`, `ml/train.py`, `ml/predict.py`, `ml/metrics.json`, датасет `ml/data/`; их SHA-256 записаны в `ml/MODEL_SHA256SUMS`, сервис не запускается и тесты падают, если файл изменён. Бэкенд и фронтенд подстроены под модель, а не наоборот.
+The model was built by the ML team: LightGBM trained on 3291 sale listings from salomuy.uz (`ml/`). **The model and the ML team's code are never changed** — `ml/models/model_sale.joblib`, `ml/train.py`, `ml/predict.py`, `ml/metrics.json`, the dataset `ml/data/`; their SHA-256 are pinned in `ml/MODEL_SHA256SUMS`, the service does not start and the tests fail if a file changes. The backend and the frontend are adapted to the model, not the other way round.
 
-`ml/service` — HTTP-обёртка (FastAPI) вокруг модели; адрес задаётся в `ML_SERVICE_URL` бэкенда (по умолчанию `http://localhost:8000`):
+`ml/service` is an HTTP wrapper (FastAPI) around the model; its address is the backend's `ML_SERVICE_URL` (default `http://localhost:8000`):
 
-- `POST /predict` — тело `ModelFeatures`, ответ `Prediction`;
+- `POST /predict` — body `ModelFeatures`, response `Prediction`;
 - `GET /health` — `{ "status": "ok", "model_version": "LightGBM sale · 246d7da5", "model_sha256": "…" }`;
-- `GET /model` — отчёт ML-команды `metrics.json` (сравнение моделей, точность по типам).
+- `GET /model` — the ML team's `metrics.json` (model comparison, accuracy by type).
 
-### Что получает модель
+### What the model gets
 
-Модель читает колонки объявления (как в `ml/data/all_listings.csv`), признаки из них строит функция ML-команды `train.build_features`:
+The model reads listing columns (as in `ml/data/all_listings.csv`); the ML team's `train.build_features` turns them into features:
 
-| `ModelFeatures` | Откуда |
+| `ModelFeatures` | From |
 |---|---|
-| `property_type` | тип жилья |
-| `area_m2` | общая площадь |
-| `land_area_sotka` | участок, сотки (для квартиры `null`) |
-| `rooms` | комнаты |
-| `floor` | этаж (для дома `null`) |
-| `total_floors` | этажей в доме |
-| `latitude`, `longitude` | точка на карте |
-| `city` | всегда `"Toshkent"` |
-| `district_norm` | район по-русски, как в датасете: «Юнусабадский район» |
-| `title` | всегда `""` |
-| `description` | **текст объявления**: описание пользователя + всё остальное из формы и карты |
+| `property_type` | property type |
+| `area_m2` | total area |
+| `land_area_sotka` | plot, sotka (`null` for an apartment) |
+| `rooms` | rooms |
+| `floor` | floor (`null` for a house) |
+| `total_floors` | floors in the building |
+| `latitude`, `longitude` | point on the map |
+| `city` | always `"Toshkent"` |
+| `district_norm` | district in Russian, as in the dataset: «Юнусабадский район» |
+| `title` | always `""` |
+| `description` | **listing text**: the user's description + everything else from the form and the map |
 
-Для всего остального у модели нет колонок, но она ищет слова в тексте объявления (`TEXT_FLAGS` в `ml/train.py`: ремонт, мебель, новостройка, коробка, парковка, метро, «срочно», «первая линия») и учитывает его длину. Поэтому бэкенд (`backend/src/estimate/listing-text.ts`) пишет в `description` после текста пользователя:
+The model has no columns for anything else, but it looks for words in the listing text (`TEXT_FLAGS` in `ml/train.py`: renovation, furniture, new building, bare walls, parking, metro, "urgent", "first line") and uses its length. So the backend (`backend/src/estimate/listing-text.ts`) writes into `description`, after the user's text:
 
-- ремонт, мебель, новостройка, материал стен, год постройки, лифт, парковка, планировка, жилая площадь и кухня, санузел, балкон — фразами, как в объявлениях («Евроремонт.», «Полностью с мебелью.», «Кирпичный дом.»);
-- все расстояния: метро, школа, ТЦ, базар, больница, крупная дорога, центр города.
+- renovation, furniture, new building, wall material, year built, elevator, parking, layout, living area and kitchen, bathroom, balcony — as sentences the way sellers write them («Евроремонт.», «Полностью с мебелью.», «Кирпичный дом.»);
+- every distance: metro, school, mall, bazaar, hospital, major road, city center.
 
-Формулировки подобраны так, чтобы слово включало признак модели только когда это правда: отрицания не содержат «положительного» слова («не меблирована», «машиноместа нет», «вторичный фонд»), станция метро дальше 1,5 км называется «станция», а не «метро», название объекта со словом из словаря модели (например, «Школа робототехники» → «техник») не пишется. `listing-text.spec.ts` сверяет шаблоны слов с `ml/train.py`.
+The wording makes a word switch a model flag on only when it is true: negatives do not contain the positive word («не меблирована», «машиноместа нет», «вторичный фонд»), a metro station farther than 1.5 km is called «станция», not «метро», and a place name containing a word from the model's vocabulary (e.g. «Школа робототехники» → «техник») is left out. `listing-text.spec.ts` checks the patterns against `ml/train.py`.
 
-Число фото объявления (`n_images`) модель тоже учитывает; у оценки фото нет, поэтому сервис подставляет типичное значение датасета (медиана: 8 у квартир и домов).
+The model also uses the number of photos of a listing (`n_images`); an estimate has none, so the service substitutes the dataset's typical value (median: 8 for apartments and houses).
 
-Пример `ModelFeatures`:
+Example `ModelFeatures`:
 ```json
 {
   "property_type": "apartment", "area_m2": 65, "land_area_sotka": null, "rooms": 2,
@@ -149,7 +149,7 @@
 }
 ```
 
-### Что возвращает модель
+### What the model returns
 
 ```json
 { "price_usd": 89137, "low_usd": 67763, "high_usd": 117857, "base_usd": 96638,
@@ -157,17 +157,17 @@
   "model_version": "LightGBM sale · 246d7da5" }
 ```
 
-- Цена — как в `ml/predict.py`: `exp` от предсказания модели в логарифме цены; `low_usd`/`high_usd` — 80% интервал по ошибкам кросс-валидации.
-- Объяснение — вклады LightGBM (SHAP, в логарифме цены), сгруппированные в факторы `FACTOR_KEYS` (`area`, `land_area`, `rooms`, `floor`, `location`, `district`, `property_type`, `renovation`, `furnishing`, `new_building`, `parking`, `metro`, `urgent`, `first_line`, `listing`) и переведённые в доллары последовательно, от самого большого: `base_usd + Σ impact_usd = price_usd` точно.
-- Бэкенд проверяет ответ (`validatePrediction`) и при нарушении возвращает `502`.
+- The price is computed as in `ml/predict.py`: `exp` of the model's prediction of log(price); `low_usd`/`high_usd` — the 80% interval from cross-validation errors.
+- The explanation — LightGBM contributions (SHAP, in log price) grouped into the factors `FACTOR_KEYS` (`area`, `land_area`, `rooms`, `floor`, `location`, `district`, `property_type`, `renovation`, `furnishing`, `new_building`, `parking`, `metro`, `urgent`, `first_line`, `listing`) and converted to dollars one by one, biggest first: `base_usd + Σ impact_usd = price_usd` exactly.
+- The backend checks the response (`validatePrediction`) and returns `502` if it is broken.
 
-Точность (5-fold CV, отчёт ML-команды): квартиры — медианная ошибка 10,5%, дома — 22,7%. История выбора модели: [`docs/ml/MODEL_VERSIONS.md`](ml/MODEL_VERSIONS.md).
+Accuracy (5-fold CV, the ML team's report): apartments — median error 10.5%, houses — 22.7%. How the model was chosen: [`docs/ml/MODEL_VERSIONS.md`](ml/MODEL_VERSIONS.md).
 
-## 5. Датасет
+## 5. Dataset
 
-`ml/data/all_listings.csv` (и тот же набор в `all_listings.json`): 3291 объявление продажи с salomuy.uz — 2603 квартиры, 506 домов, 182 участка; 69% в Ташкенте. Колонки: `property_type, price (USD), area_m2, land_area_sotka, rooms, floor, total_floors, address, district, district_norm, city, latitude, longitude, title, description, images, published_at, …`. Переобучение: `cd ml && python train.py data/all_listings.csv` (создаёт новые `models/` и `metrics.json` — после этого нужно обновить `ml/MODEL_SHA256SUMS`).
+`ml/data/all_listings.csv` (the same data in `all_listings.json`): 3291 sale listings from salomuy.uz — 2603 apartments, 506 houses, 182 plots; 69% in Tashkent. Columns: `property_type, price (USD), area_m2, land_area_sotka, rooms, floor, total_floors, address, district, district_norm, city, latitude, longitude, title, description, images, published_at, …`. Retraining: `cd ml && python train.py data/all_listings.csv` (writes new `models/` and `metrics.json`; then `ml/MODEL_SHA256SUMS` must be updated).
 
-## 6. Открытые вопросы
-- [ ] Геокодер: Nominatim (бесплатно) или Яндекс (точнее, нужен ключ).
-- [ ] Пробки: открытых данных о загруженности дорог Ташкента нет (TomTom Traffic не покрывает Узбекистан); живые пробки есть у Яндекса, но нужен ключ и их карта. Сейчас режим «Дороги» показывает класс дорог (OSM).
-- [ ] Точки вне 13 районов: отказывать (как сейчас) или принимать с предупреждением.
+## 6. Open questions
+- [ ] Geocoder: Nominatim (free) or Yandex (more accurate, needs a key).
+- [ ] Traffic: there is no open data on Tashkent road congestion (TomTom Traffic does not cover Uzbekistan); Yandex has live traffic but needs a key and its own map. Now the "Roads" mode shows OSM road classes.
+- [ ] Points outside the 13 districts: refuse (as now) or accept with a warning.

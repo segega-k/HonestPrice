@@ -1,60 +1,60 @@
-# Как развивалась модель
+# How the model evolved
 
-Все числа — из отчёта ML-команды [`ml/metrics.json`](../../ml/metrics.json) (5-кратная кросс-валидация на 3209 объявлениях продажи после очистки). Подробное обоснование выбора — в [`Выбор_модели_для_оценки_стоимости_недвижимости.docx`](Выбор_модели_для_оценки_стоимости_недвижимости.docx).
+All numbers come from the ML team's report [`ml/metrics.json`](../../ml/metrics.json) (5-fold cross-validation on 3209 sale listings after cleaning).
 
-Здесь только описание пройденного пути: в проекте лежит одна модель — итоговая LightGBM (`ml/models/model_sale.joblib`, SHA-256 `246d7da5…`), промежуточные варианты не сохранялись и в проект не добавлялись.
+This page only describes the path taken: the project holds one model — the final LightGBM (`ml/models/model_sale.joblib`, SHA-256 `246d7da5…`); the intermediate candidates were not saved and are not part of the project.
 
-## Версии
+## Versions
 
-| Шаг | Модель | Медианная ошибка | MAPE | Средняя ошибка | R² (log) | Ошибка ≤ 15% |
+| Step | Model | Median error | MAPE | Mean error | R² (log) | Error ≤ 15% |
 |---|---|---|---|---|---|---|
-| 1 | Ridge — линейная регрессия, базовый уровень | 18,8% | 28,7% | $44 392 | 0,710 | 41,7% |
-| 2 | RandomForest — 400 деревьев | 12,9% | 21,1% | $31 495 | 0,824 | 55,5% |
-| **3** | **LightGBM — 900 деревьев, градиентный бустинг** ✅ | **12,2%** | **20,4%** | **$30 100** | **0,832** | **58,1%** |
-| 4 | Ансамбль RandomForest + LightGBM | 12,3% | 20,2% | $30 126 | 0,835 | 58,1% |
+| 1 | Ridge — linear regression, baseline | 18.8% | 28.7% | $44,392 | 0.710 | 41.7% |
+| 2 | RandomForest — 400 trees | 12.9% | 21.1% | $31,495 | 0.824 | 55.5% |
+| **3** | **LightGBM — 900 trees, gradient boosting** ✅ | **12.2%** | **20.4%** | **$30,100** | **0.832** | **58.1%** |
+| 4 | RandomForest + LightGBM ensemble | 12.3% | 20.2% | $30,126 | 0.835 | 58.1% |
 
 ```
-Медианная ошибка, % (меньше — лучше)
-Ridge         ███████████████████  18,8
-RandomForest  █████████████        12,9
-LightGBM      ████████████         12,2   ← в проекте
-Ансамбль      ████████████         12,3
+Median error, % (lower is better)
+Ridge         ███████████████████  18.8
+RandomForest  █████████████        12.9
+LightGBM      ████████████         12.2   ← in the project
+Ensemble      ████████████         12.3
 ```
 
-- **1 → 2.** Деревья находят взаимодействия, которых нет у линейной модели (цена м² зависит от района, влияние этажа — от этажности): ошибка падает на треть.
-- **2 → 3.** Бустинг строит деревья последовательно, каждое исправляет ошибки предыдущих: ещё −0,7 п.п., +2,5 п.п. прогнозов с ошибкой до 15%; модель в 18 раз легче (2,8 МБ против 50,9 МБ) и в 10 раз быстрее.
-- **3 → 4.** Ансамбль не дал выигрыша (12,3% против 12,2%) при вдвое большей сложности — оставлена LightGBM.
+- **1 → 2.** Trees find interactions a linear model cannot (the price per m² depends on the district, the effect of the floor on the number of floors): the error drops by a third.
+- **2 → 3.** Boosting builds trees one after another, each fixing the previous ones' errors: another −0.7 pp, +2.5 pp of predictions within 15%; the model is 18 times smaller (2.8 MB vs 50.9 MB) and 10 times faster.
+- **3 → 4.** The ensemble gave no gain (12.3% vs 12.2%) at twice the complexity — LightGBM was kept.
 
-## Итоговая модель по типам объектов
+## The final model by property type
 
-| Тип | Медианная ошибка | Средняя ошибка | R² (log) | Ошибка ≤ 15% |
+| Type | Median error | Mean error | R² (log) | Error ≤ 15% |
 |---|---|---|---|---|
-| Квартиры | 10,5% | $14 847 | 0,885 | 65,2% |
-| Дома | 22,7% | $74 423 | 0,746 | 34,2% |
-| Участки | 43,1% | $132 419 | 0,502 | 19,3% |
+| Apartments | 10.5% | $14,847 | 0.885 | 65.2% |
+| Houses | 22.7% | $74,423 | 0.746 | 34.2% |
+| Plots | 43.1% | $132,419 | 0.502 | 19.3% |
 
-Сайт оценивает квартиры и дома; участки модель знает, но с такой ошибкой их не предлагаем.
+The website estimates apartments and houses; the model knows plots too, but with this error they are not offered.
 
-## Что важнее всего для модели
+## What matters most to the model
 
-| Признак | Доля важности (gain) |
+| Feature | Share of importance (gain) |
 |---|---|
-| Площадь | 34,0% |
-| Расстояние до центра | 18,1% |
-| Участок, сотки | 9,9% |
-| Комнаты | 8,8% |
-| Широта / долгота | 5,6% / 3,6% |
-| м² на комнату | 4,6% |
-| Длина описания | 2,9% |
-| Этажность | 2,2% |
-| Ташкент / не Ташкент | 1,9% |
-| Число фото | 1,4% |
+| Area | 34.0% |
+| Distance to the center | 18.1% |
+| Plot, sotka | 9.9% |
+| Rooms | 8.8% |
+| Latitude / longitude | 5.6% / 3.6% |
+| m² per room | 4.6% |
+| Description length | 2.9% |
+| Floors in the building | 2.2% |
+| Tashkent / not Tashkent | 1.9% |
+| Number of photos | 1.4% |
 
-## Следующие версии (план ML-команды)
+## Next versions (the ML team's plan)
 
-- больше домов и участков (1000+ каждого типа) → отдельные модели по типам;
-- отдельными полями ремонт, тип дома, год постройки, расстояния до метро и школ (сейчас сайт передаёт их текстом, см. `docs/CONTRACT.md` §4);
-- подбор гиперпараметров (Optuna), сравнение с CatBoost / XGBoost: ожидаемо −1–2 п.п.;
-- переобучение на свежих данных раз в 1–3 месяца; модель аренды — когда появятся объявления аренды.
+- more houses and plots (1000+ of each type) → separate models per type;
+- renovation, building type, year built, distances to the metro and schools as separate fields (the website now sends them as text, see `docs/CONTRACT.md` §4);
+- hyperparameter tuning (Optuna), comparison with CatBoost / XGBoost: −1–2 pp expected;
+- retraining on fresh data every 1–3 months; a rent model once rent listings are collected.
 
-Новая версия модели попадает в проект только целиком от ML-команды: заменить файлы в `ml/`, обновить `ml/MODEL_SHA256SUMS` и добавить строку в таблицу выше.
+A new model version enters the project only as a whole from the ML team: replace the files in `ml/`, update `ml/MODEL_SHA256SUMS` and add a row to the table above.
