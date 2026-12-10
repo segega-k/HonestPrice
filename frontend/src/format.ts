@@ -21,7 +21,6 @@ export function distance(m: number): string {
 /** Russian names for request / model field codes (derived_fields, explanation factors). */
 export const FIELD_LABELS: Record<string, string> = {
   property_type: 'Тип жилья',
-  location: 'Точка на карте',
   lat: 'Широта',
   lon: 'Долгота',
   district: 'Район',
@@ -47,12 +46,20 @@ export const FIELD_LABELS: Record<string, string> = {
   bathrooms_count: 'Количество санузлов',
   balcony: 'Балкон',
   offered_price: 'Предложенная цена',
+  // explanation factors (FACTOR_KEYS in shared/contract.ts) that are not form fields
+  area: 'Площадь',
+  location: 'Расположение',
+  new_building: 'Новостройка',
+  parking: 'Парковка',
+  metro: 'Метро рядом',
+  urgent: 'Срочная продажа',
+  first_line: 'Первая линия',
+  listing: 'Описание',
 };
 
 /** English names for request / model field codes. */
 const FIELD_LABELS_EN: Record<string, string> = {
   property_type: 'Property type',
-  location: 'Map point',
   lat: 'Latitude',
   lon: 'Longitude',
   district: 'District',
@@ -78,6 +85,14 @@ const FIELD_LABELS_EN: Record<string, string> = {
   bathrooms_count: 'Number of bathrooms',
   balcony: 'Balcony',
   offered_price: 'Offered price',
+  area: 'Area',
+  location: 'Location',
+  new_building: 'New building',
+  parking: 'Parking',
+  metro: 'Metro nearby',
+  urgent: 'Urgent sale',
+  first_line: 'First line',
+  listing: 'Description',
 };
 
 export const fieldLabel = (code: string) =>
