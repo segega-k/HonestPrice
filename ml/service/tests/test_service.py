@@ -109,15 +109,18 @@ def test_v2_explanation_starts_from_the_district_and_adds_up(listing):
     assert "district" not in features and "urgent" not in features  # the district is the base; no «urgent»
 
 
-def test_v2_price_is_the_bundles_own_prediction():
+def test_v2_price_is_the_ensemble_of_v1_and_the_district_model():
     import joblib
     from v2.features import build_features_v2
 
     b = joblib.load(ML_DIR / "v2" / "models" / "model_sale_v2.joblib")
     X, base = build_features_v2(pd.DataFrame([FLAT]), b["baseline"], b["categories"])
     X["n_images"] = float(TYPICAL_PHOTOS["apartment"])
-    expected = math.exp(base.iloc[0] + b["model"].predict(X)[0])
-    assert client.post("/predict?model=v2", json=FLAT).json()["price_usd"] == pytest.approx(expected, rel=1e-12)
+    log_district = base.iloc[0] + b["model"].predict(X)[0]
+    log_v1 = math.log(client.post("/predict?model=v1", json=FLAT).json()["price_usd"])
+    w = b["ensemble"]["weight_v1"]
+    expected = math.exp(w * log_v1 + (1 - w) * log_district)
+    assert client.post("/predict?model=v2", json=FLAT).json()["price_usd"] == pytest.approx(expected, rel=1e-9)
 
 
 def test_v1_is_the_default_and_unknown_models_are_rejected():

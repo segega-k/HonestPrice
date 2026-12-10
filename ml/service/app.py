@@ -22,7 +22,8 @@ app = FastAPI(title="HonestPrice ML service", version="2.0.0")
 _broken = verify_files(RUNTIME_FILES) + verify_files(RUNTIME_FILES_V2, SUMS_V2_PATH)
 if _broken:
     raise RuntimeError(f"Pinned model files were modified, refusing to start: {', '.join(_broken)}")
-MODELS = {"v1": PriceModel(), "v2": PriceModelV2()}
+_v1 = PriceModel()
+MODELS = {"v1": _v1, "v2": PriceModelV2(v1=_v1)}  # v2 reuses the loaded v1
 model = MODELS["v1"]
 ModelId = Literal["v1", "v2"]
 
