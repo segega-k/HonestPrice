@@ -10,7 +10,6 @@ import type {
   OptionsResponse,
   PoiKind,
   PoisResponse,
-  RoadsResponse,
 } from '@contract';
 import { tr } from './i18n';
 
@@ -89,7 +88,6 @@ export const api = {
     request<BuildingsTileResponse>(`/geo/buildings?x=${x}&y=${y}`, { signal }),
   metro: () => request<MetroStationsResponse>('/geo/metro'),
   pois: (kind: PoiKind) => request<PoisResponse>(`/geo/pois?kind=${kind}`),
-  roads: () => request<RoadsResponse>('/geo/roads'),
   districts: () => request<DistrictsResponse>('/geo/districts'),
   estimate: (body: EstimateRequest) =>
     request<EstimateResponse>('/estimate', { method: 'POST', body: JSON.stringify(body) }),
