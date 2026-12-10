@@ -11,9 +11,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError, api, errorMessage, isAbort } from './api';
 import { AddressSearch } from './components/AddressSearch';
 import { ApartmentForm, EMPTY_FORM, type FormState, toRequest } from './components/ApartmentForm';
-import { type MapFocus, MapPicker } from './components/MapPicker';
+import { HOSPITAL_NAME, type MapFocus, MapPicker } from './components/MapPicker';
 import { ResultPanel } from './components/ResultPanel';
-import { distance } from './format';
+import { distance, fmtDec } from './format';
+import { type Lang, LANGS, LangContext, optionLabel, registerRussianLabels, setLang as applyLang, getLang, tr } from './i18n';
 import { blockReason, validate } from './validation';
 
 /** Form fields that are prefilled from the building under the map point. */
@@ -23,7 +24,7 @@ type AutoField = (typeof AUTO_FIELDS)[number];
 type AutoFilled = Partial<Record<AutoField, BuildingDataSource>>;
 
 /** Hint under a field the app filled in itself (the user can still edit it). */
-const AUTO_HINT = 'Определено автоматически';
+const autoHint = () => tr('Определено автоматически', 'Detected automatically');
 const SOURCE_NAME: Record<BuildingDataSource, string> = {
   age_tashkent: 'Age Tashkent',
   osm: 'OpenStreetMap',
@@ -40,28 +41,43 @@ function buildingValues(g: GeoLookupResponse): Record<AutoField, string> {
   };
 }
 
-const ROAD_CLASS_TEXT: Record<RoadClass, string> = {
-  motorway: 'автомагистраль',
-  trunk: 'магистраль',
-  primary: 'основная дорога',
-  secondary: 'второстепенная дорога',
+const ROAD_CLASS_TEXT: Record<RoadClass, [ru: string, en: string]> = {
+  motorway: ['автомагистраль', 'motorway'],
+  trunk: ['магистраль', 'trunk road'],
+  primary: ['основная дорога', 'primary road'],
+  secondary: ['второстепенная дорога', 'secondary road'],
 };
 
 /** «м. Чиланзар — 450 м · школа «№ 64» — 300 м · ТЦ «Next» — 1,2 км · Чорсу базар — 800 м · магистраль «ул. Бунёдкор» — 120 м». */
 function nearbyText(g: GeoLookupResponse): string {
   const parts: string[] = [];
   const m = g.nearest_metro;
-  if (m) parts.push(`м. ${m.name} — ${distance(m.distance_m)}`);
+  if (m) parts.push(`${tr('м.', 'metro')} ${m.name} — ${distance(m.distance_m)}`);
   const s = g.nearest_school;
-  if (s) parts.push(`${/школ|лице|гимнази/i.test(s.name) ? s.name : `школа «${s.name}»`} — ${distance(s.distance_m)}`);
+  if (s)
+    parts.push(
+      `${/школ|лице|гимнази|school/i.test(s.name) ? s.name : tr(`школа «${s.name}»`, `school “${s.name}”`)} — ${distance(s.distance_m)}`,
+    );
   const t = g.nearest_mall;
-  if (t) parts.push(`${/тц|трц|торгов|mall|молл/i.test(t.name) ? t.name : `ТЦ «${t.name}»`} — ${distance(t.distance_m)}`);
+  if (t)
+    parts.push(
+      `${/тц|трц|торгов|mall|молл/i.test(t.name) ? t.name : tr(`ТЦ «${t.name}»`, `mall “${t.name}”`)} — ${distance(t.distance_m)}`,
+    );
   const b = g.nearest_market;
-  if (b) parts.push(`${/рын|базар|bozor|bazaar|market/i.test(b.name) ? b.name : `рынок «${b.name}»`} — ${distance(b.distance_m)}`);
+  if (b)
+    parts.push(
+      `${/рын|базар|bozor|bazaar|market/i.test(b.name) ? b.name : tr(`рынок «${b.name}»`, `market “${b.name}”`)} — ${distance(b.distance_m)}`,
+    );
+  const h = g.nearest_hospital;
+  if (h)
+    parts.push(
+      `${HOSPITAL_NAME.test(h.name) ? h.name : tr(`больница «${h.name}»`, `hospital “${h.name}”`)} — ${distance(h.distance_m)}`,
+    );
   const r = g.nearest_major_road;
   if (r) {
-    const cls = ROAD_CLASS_TEXT[r.road_class] ?? 'крупная дорога';
-    parts.push(`${cls}${r.name ? ` «${r.name}»` : ''} — ${distance(r.distance_m)}`);
+    const cls = ROAD_CLASS_TEXT[r.road_class] ?? ['крупная дорога', 'major road'];
+    const q = (n: string) => tr(` «${n}»`, ` “${n}”`);
+    parts.push(`${tr(cls[0], cls[1])}${r.name ? q(r.name) : ''} — ${distance(r.distance_m)}`);
   }
   return parts.join(' · ');
 }
@@ -70,6 +86,11 @@ function nearbyText(g: GeoLookupResponse): string {
 const snapshot = (form: FormState, point: LatLon | null) => JSON.stringify([form, point]);
 
 export function App() {
+  const [lang, setLangState] = useState<Lang>(getLang);
+  const changeLang = (l: Lang) => {
+    applyLang(l);
+    setLangState(l);
+  };
   const [options, setOptions] = useState<OptionsResponse | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [point, setPoint] = useState<LatLon | null>(null);
@@ -126,10 +147,11 @@ export function App() {
     const h: Partial<Record<keyof FormState, string>> = {};
     for (const k of AUTO_FIELDS) {
       const src = auto[k];
-      if (src) h[k] = AUTO_HINT;
+      if (src) h[k] = autoHint();
     }
     return h;
-  }, [auto]);
+    // lang: the hint text depends on it
+  }, [auto, lang]);
   const [result, setResult] = useState<{ data: EstimateResponse; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -138,7 +160,10 @@ export function App() {
     setOptionsError(null);
     api
       .options()
-      .then(setOptions)
+      .then((o) => {
+        registerRussianLabels(o as unknown as Record<string, unknown>);
+        setOptions(o);
+      })
       .catch((e) => setOptionsError(errorMessage(e)));
   }, []);
   useEffect(loadOptions, [loadOptions]);
@@ -169,12 +194,13 @@ export function App() {
     setFocus({ ...p });
   }, []);
 
-  const errors = useMemo(() => validate(form, options), [form, options]);
+  // lang: the error messages depend on it
+  const errors = useMemo(() => validate(form, options), [form, options, lang]);
   const formReason = blockReason(form, errors);
   const disabledReason = !point
-    ? 'Отметьте жильё на карте или найдите адрес'
+    ? tr('Отметьте жильё на карте или найдите адрес', 'Mark the property on the map or search for an address')
     : geoError?.outside
-      ? 'Выберите точку в пределах Ташкента'
+      ? tr('Выберите точку в пределах Ташкента', 'Pick a point within Tashkent')
       : formReason;
 
   const currentKey = snapshot(form, point);
@@ -196,39 +222,48 @@ export function App() {
   };
 
   return (
+    <LangContext.Provider value={lang}>
     <div className="layout">
       <div className="left">
         <AddressSearch onPick={onSearchPick} />
         <MapPicker value={point} onChange={setPoint} geo={geo} focus={focus} />
         <div className="geo-card" aria-live="polite">
-          {!point && <span className="muted">Нажмите на карту или найдите адрес, чтобы отметить жильё</span>}
+          {!point && (
+            <span className="muted">
+              {tr('Нажмите на карту или найдите адрес, чтобы отметить жильё', 'Click the map or search for an address to mark the property')}
+            </span>
+          )}
           {point && !geo && !geoError && (
             <span className="muted">
-              <span className="spinner" aria-hidden="true" /> Определяем адрес…
+              <span className="spinner" aria-hidden="true" /> {tr('Определяем адрес…', 'Looking up the address…')}
             </span>
           )}
           {geoError && <span className="error">{geoError.text}</span>}
           {geo && (
             <>
               <div>
-                <b>{geo.address ?? 'Адрес не найден'}</b>
+                <b>{geo.address ?? tr('Адрес не найден', 'Address not found')}</b>
               </div>
               <div className="muted">
-                {geo.district?.name}
+                {geo.district && optionLabel('districts', geo.district.code, geo.district.name)}
                 {geo.district && ' · '}
-                {`до центра ${geo.distance_to_center_km.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} км`}
+                {tr(
+                  `до центра ${fmtDec(geo.distance_to_center_km)} км`,
+                  `${fmtDec(geo.distance_to_center_km)} km to the center`,
+                )}
               </div>
               {nearbyText(geo) && <div className="muted geo-nearby">{nearbyText(geo)}</div>}
               {(geo.building?.year_built != null || geo.building?.floors_total != null) && (
                 <div className="muted geo-building">
                   {geo.building.year_built != null && (
                     <>
-                      Год постройки: <b className="geo-year">{geo.building.year_built}</b>
+                      {tr('Год постройки', 'Year built')}: <b className="geo-year">{geo.building.year_built}</b>
                       {geo.building.year_source && ` (${SOURCE_NAME[geo.building.year_source]})`}
                     </>
                   )}
                   {geo.building.year_built != null && geo.building.floors_total != null && ' · '}
-                  {geo.building.floors_total != null && `этажей в доме: ${geo.building.floors_total}`}
+                  {geo.building.floors_total != null &&
+                    `${tr('этажей в доме', 'floors')}: ${geo.building.floors_total}`}
                 </div>
               )}
             </>
@@ -239,7 +274,9 @@ export function App() {
       <main className="right">
         <header>
           <h1>HonestPrice</h1>
-          <p className="muted">Честная рыночная цена квартиры или дома в Ташкенте</p>
+          <p className="muted">
+            {tr('Честная рыночная цена квартиры или дома в Ташкенте', 'Fair market price of an apartment or house in Tashkent')}
+          </p>
         </header>
         {options ? (
           <ApartmentForm
@@ -256,12 +293,12 @@ export function App() {
           <div className="error-box" role="alert">
             <p>{optionsError}</p>
             <button type="button" className="small-btn" onClick={loadOptions}>
-              Повторить
+              {tr('Повторить', 'Retry')}
             </button>
           </div>
         ) : (
           <p className="muted">
-            <span className="spinner" aria-hidden="true" /> Загрузка…
+            <span className="spinner" aria-hidden="true" /> {tr('Загрузка…', 'Loading…')}
           </p>
         )}
         {error && (
@@ -277,7 +314,25 @@ export function App() {
             onRefresh={disabledReason ? undefined : submit}
           />
         )}
+        <footer className="lang-switch">
+          <div className="segmented small" role="radiogroup" aria-label={tr('Язык интерфейса', 'Interface language')}>
+            {LANGS.map((l) => (
+              <button
+                type="button"
+                key={l.value}
+                role="radio"
+                lang={l.value}
+                aria-checked={lang === l.value}
+                className={lang === l.value ? 'on' : ''}
+                onClick={() => changeLang(l.value)}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+        </footer>
       </main>
     </div>
+    </LangContext.Provider>
   );
 }

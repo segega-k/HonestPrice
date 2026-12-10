@@ -1,5 +1,6 @@
 import type { Currency, EstimateRequest, LatLon, Layout, Option, OptionsResponse, PropertyType } from '@contract';
 import { useEffect, useId, useState } from 'react';
+import { optionLabel, tr } from '../i18n';
 import { type FormErrors, parseNum } from '../validation';
 
 /** Raw form state: strings for inputs, '' = not filled. */
@@ -98,9 +99,9 @@ interface Props {
   hints?: Partial<Record<keyof FormState, string>>;
 }
 
-const YES_NO: Option[] = [
-  { value: 'true', label: 'Да' },
-  { value: 'false', label: 'Нет' },
+const yesNo = (): Option[] => [
+  { value: 'true', label: tr('Да', 'Yes') },
+  { value: 'false', label: tr('Нет', 'No') },
 ];
 
 const ADVANCED: (keyof FormState)[] = [
@@ -120,6 +121,7 @@ const ADVANCED: (keyof FormState)[] = [
 const ROOMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 const NO_HINTS: Partial<Record<keyof FormState, string>> = {};
+const DONT_KNOW = () => tr('— не знаю —', '— not sure —');
 
 export function ApartmentForm({
   options,
@@ -198,14 +200,15 @@ export function ApartmentForm({
     </div>
   );
 
-  const select = (k: keyof FormState, label: string, opts: Option[]) => (
+  /** `group` = the /options list the values come from (for their English labels). */
+  const select = (k: keyof FormState, label: string, opts: Option[], group = '') => (
     <div className="field">
       <label htmlFor={`${uid}-${k}`}>{label}</label>
       <select value={f[k] as string} onChange={(e) => set(k, e.target.value as never)} {...a11y(k)}>
-        <option value="">— не знаю —</option>
+        <option value="">{DONT_KNOW()}</option>
         {opts.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {optionLabel(group, o.value, o.label)}
           </option>
         ))}
       </select>
@@ -231,7 +234,7 @@ export function ApartmentForm({
         if (!disabled) onSubmit();
       }}
     >
-      <div className="segmented" role="radiogroup" aria-label="Тип жилья">
+      <div className="segmented" role="radiogroup" aria-label={tr('Тип жилья', 'Property type')}>
         {options.property_types.map((p) => (
           <button
             type="button"
@@ -241,17 +244,20 @@ export function ApartmentForm({
             className={f.property_type === p.value ? 'on' : ''}
             onClick={() => set('property_type', p.value)}
           >
-            {p.label}
+            {optionLabel('property_types', p.value, p.label)}
           </button>
         ))}
       </div>
 
       <fieldset>
-        <legend>Основное</legend>
+        <legend>{tr('Основное', 'Basics')}</legend>
         <div className="row">
           <div className={visibleError('rooms') ? 'field invalid' : 'field'}>
             <label htmlFor={`${uid}-rooms`}>
-              Комнат *{fixedRooms != null && !errors.rooms && <span className="muted"> (по планировке)</span>}
+              {tr('Комнат', 'Rooms')} *
+              {fixedRooms != null && !errors.rooms && (
+                <span className="muted"> {tr('(по планировке)', '(from layout)')}</span>
+              )}
             </label>
             <select value={f.rooms} onChange={(e) => set('rooms', e.target.value)} {...a11y('rooms')}>
               {ROOMS.map((n) => (
@@ -262,25 +268,25 @@ export function ApartmentForm({
             </select>
             {errorNode('rooms')}
           </div>
-          {input('total_area', 'Общая площадь, м² *', { required: true, min: 10, max: 500, step: 0.1 })}
+          {input('total_area', tr('Общая площадь, м² *', 'Total area, m² *'), { required: true, min: 10, max: 500, step: 0.1 })}
         </div>
         <div className="row">
-          {isFlat && input('floor', 'Этаж *', { required: true, min: 1, max: 60, step: 1 })}
-          {input('floors_total', isFlat ? 'Этажей в доме *' : 'Этажей *', {
+          {isFlat && input('floor', tr('Этаж *', 'Floor *'), { required: true, min: 1, max: 60, step: 1 })}
+          {input('floors_total', isFlat ? tr('Этажей в доме *', 'Floors in building *') : tr('Этажей *', 'Floors *'), {
             required: true,
             min: 1,
             max: 60,
             step: 1,
           })}
-          {!isFlat && input('land_area', 'Участок, соток', { min: 0.5, max: 100, step: 0.1 })}
+          {!isFlat && input('land_area', tr('Участок, соток', 'Plot, ares (100 m²)'), { min: 0.5, max: 100, step: 0.1 })}
         </div>
       </fieldset>
 
       <fieldset>
-        <legend>Состояние</legend>
+        <legend>{tr('Состояние', 'Condition')}</legend>
         <div className="row">
-          {select('renovation', 'Ремонт', options.renovations)}
-          {select('furnishing', 'Мебель', options.furnishings)}
+          {select('renovation', tr('Ремонт', 'Renovation'), options.renovations, 'renovations')}
+          {select('furnishing', tr('Мебель', 'Furniture'), options.furnishings, 'furnishings')}
         </div>
       </fieldset>
 
@@ -292,57 +298,59 @@ export function ApartmentForm({
         onClick={() => setShowMore(!moreOpen)}
         disabled={advancedError}
       >
-        {moreOpen ? '▾ Скрыть дополнительные параметры' : '▸ Дополнительные параметры (точнее оценка)'}
+        {moreOpen
+          ? tr('▾ Скрыть дополнительные параметры', '▾ Hide extra parameters')
+          : tr('▸ Дополнительные параметры (точнее оценка)', '▸ Extra parameters (more accurate estimate)')}
       </button>
 
       {moreOpen && (
         <div id={`${uid}-more`}>
           <fieldset>
-            <legend>Дом</legend>
+            <legend>{tr('Дом', 'Building')}</legend>
             <div className="row">
-              {select('building_type', 'Материал стен', options.building_types)}
-              {input('year_built', 'Год постройки', { min: 1900, max: 2030, step: 1 })}
+              {select('building_type', tr('Материал стен', 'Wall material'), options.building_types, 'building_types')}
+              {input('year_built', tr('Год постройки', 'Year built'), { min: 1900, max: 2030, step: 1 })}
             </div>
             <div className="row">
-              {isFlat && select('is_new_building', 'Новостройка', YES_NO)}
-              {isFlat && select('has_elevator', 'Лифт', YES_NO)}
+              {isFlat && select('is_new_building', tr('Новостройка', 'New building'), yesNo())}
+              {isFlat && select('has_elevator', tr('Лифт', 'Elevator'), yesNo())}
             </div>
-            <div className="row">{select('has_parking', 'Парковка', YES_NO)}</div>
+            <div className="row">{select('has_parking', tr('Парковка', 'Parking'), yesNo())}</div>
           </fieldset>
           <fieldset>
-            <legend>Планировка и удобства</legend>
+            <legend>{tr('Планировка и удобства', 'Layout and amenities')}</legend>
             {isFlat && (
               <div className="field">
-                <label htmlFor={`${uid}-layout`}>Планировка</label>
+                <label htmlFor={`${uid}-layout`}>{tr('Планировка', 'Layout')}</label>
                 <select value={f.layout} onChange={(e) => setLayout(e.target.value)} {...a11y('layout')}>
-                  <option value="">— не знаю —</option>
+                  <option value="">{DONT_KNOW()}</option>
                   {options.layouts.map((o) => (
                     <option key={o.value} value={o.value}>
-                      {o.label}
+                      {optionLabel('layouts', o.value, o.label)}
                     </option>
                   ))}
                 </select>
               </div>
             )}
             <div className="row">
-              {input('living_area', 'Жилая площадь, м²', { min: 5, max: 400, step: 0.1 })}
-              {input('kitchen_area', 'Кухня, м²', { min: 2, max: 100, step: 0.1 })}
+              {input('living_area', tr('Жилая площадь, м²', 'Living area, m²'), { min: 5, max: 400, step: 0.1 })}
+              {input('kitchen_area', tr('Кухня, м²', 'Kitchen, m²'), { min: 2, max: 100, step: 0.1 })}
             </div>
             <div className="row">
-              {select('bathroom_type', 'Санузел', options.bathroom_types)}
-              {input('bathrooms_count', 'Санузлов', { min: 1, max: 5, step: 1 })}
+              {select('bathroom_type', tr('Санузел', 'Bathroom'), options.bathroom_types, 'bathroom_types')}
+              {input('bathrooms_count', tr('Санузлов', 'Bathrooms'), { min: 1, max: 5, step: 1 })}
             </div>
-            {isFlat && <div className="row">{select('balcony', 'Балкон', options.balcony_types)}</div>}
+            {isFlat && <div className="row">{select('balcony', tr('Балкон', 'Balcony'), options.balcony_types, 'balcony_types')}</div>}
           </fieldset>
         </div>
       )}
 
       <fieldset>
-        <legend>Проверить предложенную цену (необязательно)</legend>
+        <legend>{tr('Проверить предложенную цену (необязательно)', 'Check an offered price (optional)')}</legend>
         <div className="row">
-          {input('offered_amount', 'Цена', { min: 1, step: 'any' })}
+          {input('offered_amount', tr('Цена', 'Price'), { min: 1, step: 'any' })}
           <div className="field">
-            <label htmlFor={`${uid}-offered_currency`}>Валюта</label>
+            <label htmlFor={`${uid}-offered_currency`}>{tr('Валюта', 'Currency')}</label>
             <select
               id={`${uid}-offered_currency`}
               value={f.offered_currency}
@@ -350,7 +358,7 @@ export function ApartmentForm({
             >
               {options.currencies.map((c) => (
                 <option key={c.value} value={c.value}>
-                  {c.label}
+                  {optionLabel('currencies', c.value, c.label)}
                 </option>
               ))}
             </select>
@@ -365,7 +373,7 @@ export function ApartmentForm({
         aria-describedby={disabledReason ? `${uid}-reason` : undefined}
       >
         {loading && <span className="spinner" aria-hidden="true" />}
-        {loading ? 'Считаем…' : 'Оценить стоимость'}
+        {loading ? tr('Считаем…', 'Calculating…') : tr('Оценить стоимость', 'Estimate price')}
       </button>
       {disabledReason && !loading && (
         <p className="submit-reason" id={`${uid}-reason`}>

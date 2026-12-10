@@ -1,22 +1,24 @@
-const nf0 = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+import { getLang, locale, tr } from './i18n';
 
-export const fmtNum = (n: number) => nf0.format(Math.round(n));
+export const fmtNum = (n: number) => Math.round(n).toLocaleString(locale(), { maximumFractionDigits: 0 });
+/** Number with up to `digits` decimals in the current locale. */
+export const fmtDec = (n: number, digits = 1) => n.toLocaleString(locale(), { maximumFractionDigits: digits });
 export const usd = (n: number) => `$${fmtNum(n)}`;
-export const uzs = (n: number) => `${fmtNum(n)} сум`;
+export const uzs = (n: number) => `${fmtNum(n)} ${tr('сум', 'sum')}`;
 
 /** Large UZS amounts read better as «1,2 млрд сум» / «850 млн сум». */
 export function uzsShort(n: number): string {
   const abs = Math.abs(n);
-  if (abs >= 1e9) return `${(n / 1e9).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} млрд сум`;
-  if (abs >= 1e6) return `${(n / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} млн сум`;
+  if (abs >= 1e9) return `${fmtDec(n / 1e9, 2)} ${tr('млрд сум', 'bn sum')}`;
+  if (abs >= 1e6) return `${fmtDec(n / 1e6, 1)} ${tr('млн сум', 'mln sum')}`;
   return uzs(n);
 }
 
 export function distance(m: number): string {
-  return m >= 1000 ? `${(m / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} км` : `${Math.round(m)} м`;
+  return m >= 1000 ? `${fmtDec(m / 1000)} ${tr('км', 'km')}` : `${Math.round(m)} ${tr('м', 'm')}`;
 }
 
-/** Russian names for request / model field codes (used for derived_fields). */
+/** Russian names for request / model field codes (derived_fields, explanation factors). */
 export const FIELD_LABELS: Record<string, string> = {
   property_type: 'Тип жилья',
   location: 'Точка на карте',
@@ -47,4 +49,36 @@ export const FIELD_LABELS: Record<string, string> = {
   offered_price: 'Предложенная цена',
 };
 
-export const fieldLabel = (code: string) => FIELD_LABELS[code] ?? code;
+/** English names for request / model field codes. */
+const FIELD_LABELS_EN: Record<string, string> = {
+  property_type: 'Property type',
+  location: 'Map point',
+  lat: 'Latitude',
+  lon: 'Longitude',
+  district: 'District',
+  dist_metro_m: 'Distance to metro',
+  dist_center_km: 'Distance to center',
+  address: 'Address',
+  rooms: 'Rooms',
+  total_area: 'Total area',
+  living_area: 'Living area',
+  kitchen_area: 'Kitchen area',
+  layout: 'Layout',
+  land_area: 'Plot area',
+  floor: 'Floor',
+  floors_total: 'Floors in building',
+  building_type: 'Wall material',
+  year_built: 'Year built',
+  is_new_building: 'New building',
+  has_elevator: 'Elevator',
+  has_parking: 'Parking',
+  renovation: 'Renovation',
+  furnishing: 'Furniture',
+  bathroom_type: 'Bathroom',
+  bathrooms_count: 'Number of bathrooms',
+  balcony: 'Balcony',
+  offered_price: 'Offered price',
+};
+
+export const fieldLabel = (code: string) =>
+  (getLang() === 'en' ? FIELD_LABELS_EN[code] : FIELD_LABELS[code]) ?? code;

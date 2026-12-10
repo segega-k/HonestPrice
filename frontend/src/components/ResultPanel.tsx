@@ -1,18 +1,19 @@
 import type { EstimateResponse, Verdict } from '@contract';
-import { fieldLabel, usd, uzsShort } from '../format';
+import { fieldLabel, fmtDec, usd, uzsShort } from '../format';
+import { locale, tr, translateValue } from '../i18n';
 
-const VERDICT: Record<Verdict, { text: string; cls: string }> = {
-  below_market: { text: 'Ниже рынка', cls: 'good' },
-  fair: { text: 'В пределах рынка', cls: 'ok' },
-  above_market: { text: 'Выше рынка', cls: 'bad' },
+const VERDICT: Record<Verdict, { text: [ru: string, en: string]; cls: string }> = {
+  below_market: { text: ['Ниже рынка', 'Below market'], cls: 'good' },
+  fair: { text: ['В пределах рынка', 'Within market range'], cls: 'ok' },
+  above_market: { text: ['Выше рынка', 'Above market'], cls: 'bad' },
 };
 
 const pct = (n: number) =>
-  `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%`;
+  `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtDec(Math.abs(n))}%`;
 
-const SOURCE: Record<EstimateResponse['currency_rate']['source'], string> = {
-  cbu: 'ЦБ РУз',
-  fallback: 'резервный курс',
+const SOURCE: Record<EstimateResponse['currency_rate']['source'], [ru: string, en: string]> = {
+  cbu: ['ЦБ РУз', 'Central Bank of Uzbekistan'],
+  fallback: ['резервный курс', 'fallback rate'],
 };
 
 interface Props {
@@ -32,30 +33,36 @@ export function ResultPanel({ result, stale, onRefresh, loading }: Props) {
   return (
     <section className={stale ? 'result stale' : 'result'} aria-live="polite" aria-labelledby="result-title">
       <h2 id="result-title" className="visually-hidden">
-        Результат оценки
+        {tr('Результат оценки', 'Estimate result')}
       </h2>
       {stale && (
         <div className="stale-banner" role="status">
-          <span>Параметры изменились — эта оценка относится к прежним данным.</span>
+          <span>
+            {tr(
+              'Параметры изменились — эта оценка относится к прежним данным.',
+              'The inputs have changed — this estimate is for the previous data.',
+            )}
+          </span>
           {onRefresh && (
             <button type="button" className="small-btn" onClick={onRefresh} disabled={loading}>
-              {loading ? 'Считаем…' : 'Пересчитать'}
+              {loading ? tr('Считаем…', 'Calculating…') : tr('Пересчитать', 'Recalculate')}
             </button>
           )}
         </div>
       )}
 
       <div className="price">
-        <div className="muted small">Рыночная стоимость{stale && ' (устарела)'}</div>
+        <div className="muted small">{tr('Рыночная стоимость', 'Market value')}
+          {stale && tr(' (устарела)', ' (outdated)')}</div>
         <div className="price-main">{usd(estimate.price_usd)}</div>
         <div className="price-sub">≈ {uzsShort(estimate.price_uzs)}</div>
         <dl className="price-facts">
           <div>
-            <dt>За м²</dt>
+            <dt>{tr('За м²', 'Per m²')}</dt>
             <dd>{usd(estimate.price_per_m2_usd)}</dd>
           </div>
           <div>
-            <dt>Рыночный диапазон</dt>
+            <dt>{tr('Рыночный диапазон', 'Market range')}</dt>
             <dd>
               {usd(estimate.low_usd)} – {usd(estimate.high_usd)}
             </dd>
@@ -65,22 +72,23 @@ export function ResultPanel({ result, stale, onRefresh, loading }: Props) {
 
       {offer_check && (
         <div className={`verdict ${VERDICT[offer_check.verdict].cls}`}>
-          <b>{VERDICT[offer_check.verdict].text}</b>: вам предложили {usd(offer_check.offered_usd)} —{' '}
-          {pct(offer_check.diff_percent)} ({offer_check.diff_usd >= 0 ? '+' : '−'}
-          {usd(Math.abs(offer_check.diff_usd))}) к оценке
+          <b>{tr(...VERDICT[offer_check.verdict].text)}</b>: {tr('вам предложили', 'you were offered')}{' '}
+          {usd(offer_check.offered_usd)} — {pct(offer_check.diff_percent)} ({offer_check.diff_usd >= 0 ? '+' : '−'}
+          {usd(Math.abs(offer_check.diff_usd))}) {tr('к оценке', 'vs. the estimate')}
         </div>
       )}
 
-      <h3>Почему такая цена</h3>
+      <h3>{tr('Почему такая цена', 'Why this price')}</h3>
       <p className="muted">
-        Средняя цена по рынку — {usd(explanation.base_usd)}. Каждый параметр сдвигает её вверх или вниз:
+        {tr('Средняя цена по рынку', 'Average market price')} — {usd(explanation.base_usd)}.{' '}
+        {tr('Каждый параметр сдвигает её вверх или вниз:', 'Each parameter moves it up or down:')}
       </p>
       <ul className="factors">
         {explanation.factors.map((f) => (
           <li key={f.feature}>
             <div className="factor-label">
-              <span>{f.label}</span>
-              <span className="muted">{f.value}</span>
+              <span>{tr(f.label, fieldLabel(f.feature) === f.feature ? f.label : fieldLabel(f.feature))}</span>
+              <span className="muted">{translateValue(f.value)}</span>
             </div>
             <div className="bar-track" aria-hidden="true">
               <div
@@ -98,7 +106,7 @@ export function ResultPanel({ result, stale, onRefresh, loading }: Props) {
 
       {result.derived_fields.length > 0 && (
         <p className="derived small">
-          <span className="muted">Определено автоматически: </span>
+          <span className="muted">{tr('Определено автоматически', 'Detected automatically')}: </span>
           {result.derived_fields.map((code, i) => (
             <span key={code}>
               {i > 0 && ', '}
@@ -110,9 +118,10 @@ export function ResultPanel({ result, stale, onRefresh, loading }: Props) {
         </p>
       )}
       <p className="muted small">
-        Модель: {result.model_version} · курс {result.currency_rate.usd_uzs.toLocaleString('ru-RU')} сум/$ (
-        {SOURCE[result.currency_rate.source] ?? result.currency_rate.source}
-        {!Number.isNaN(rateDate.getTime()) && `, ${rateDate.toLocaleDateString('ru-RU')}`})
+        {tr('Модель', 'Model')}: {result.model_version} · {tr('курс', 'rate')}{' '}
+        {result.currency_rate.usd_uzs.toLocaleString(locale())} {tr('сум/$', 'sum/$')} (
+        {SOURCE[result.currency_rate.source] ? tr(...SOURCE[result.currency_rate.source]) : result.currency_rate.source}
+        {!Number.isNaN(rateDate.getTime()) && `, ${rateDate.toLocaleDateString(locale())}`})
       </p>
     </section>
   );

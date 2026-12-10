@@ -1,5 +1,6 @@
 import type { Layout, OptionsResponse } from '@contract';
 import type { FormState } from './components/ApartmentForm';
+import { locale, optionLabel, tr } from './i18n';
 
 /**
  * Client-side mirror of the backend rules (backend/src/estimate/estimate.dto.ts +
@@ -9,35 +10,43 @@ import type { FormState } from './components/ApartmentForm';
 export type FormErrors = Partial<Record<keyof FormState, string>>;
 
 interface NumRule {
-  label: string; // short name for the "why is submit disabled" summary
+  label: string; // short name for the "why is submit disabled" summary (Russian)
+  labelEn: string;
   min: number;
   max: number;
   int?: boolean;
   unit?: string;
+  unitEn?: string;
 }
 
 export const NUM_RULES = {
-  rooms: { label: 'комнаты', min: 1, max: 10, int: true },
-  total_area: { label: 'общая площадь', min: 10, max: 500, unit: 'м²' },
-  floor: { label: 'этаж', min: 1, max: 60, int: true },
-  floors_total: { label: 'этажность', min: 1, max: 60, int: true },
-  land_area: { label: 'участок', min: 0.5, max: 100, unit: 'сот.' },
-  living_area: { label: 'жилая площадь', min: 5, max: 400, unit: 'м²' },
-  kitchen_area: { label: 'кухня', min: 2, max: 100, unit: 'м²' },
-  year_built: { label: 'год постройки', min: 1900, max: 2030, int: true },
-  bathrooms_count: { label: 'санузлы', min: 1, max: 5, int: true },
+  rooms: { label: 'комнаты', labelEn: 'rooms', min: 1, max: 10, int: true },
+  total_area: { label: 'общая площадь', labelEn: 'total area', min: 10, max: 500, unit: 'м²', unitEn: 'm²' },
+  floor: { label: 'этаж', labelEn: 'floor', min: 1, max: 60, int: true },
+  floors_total: { label: 'этажность', labelEn: 'number of floors', min: 1, max: 60, int: true },
+  land_area: { label: 'участок', labelEn: 'plot', min: 0.5, max: 100, unit: 'сот.', unitEn: 'ares' },
+  living_area: { label: 'жилая площадь', labelEn: 'living area', min: 5, max: 400, unit: 'м²', unitEn: 'm²' },
+  kitchen_area: { label: 'кухня', labelEn: 'kitchen', min: 2, max: 100, unit: 'м²', unitEn: 'm²' },
+  year_built: { label: 'год постройки', labelEn: 'year built', min: 1900, max: 2030, int: true },
+  bathrooms_count: { label: 'санузлы', labelEn: 'bathrooms', min: 1, max: 5, int: true },
 } satisfies Partial<Record<keyof FormState, NumRule>>;
 
 type NumField = keyof typeof NUM_RULES;
 
-const fmt = (n: number) => n.toLocaleString('ru-RU');
+const fmt = (n: number) => n.toLocaleString(locale());
+
+/** Message for an empty required field (also used to find missing fields). */
+const REQUIRED = () => tr('Обязательное поле', 'Required field');
+const ENTER_NUMBER = () => tr('Введите число', 'Enter a number');
 
 function checkNumber(raw: string, rule: NumRule): string | null {
   const n = Number(raw.replace(',', '.'));
-  if (!Number.isFinite(n)) return 'Введите число';
-  if (rule.int && !Number.isInteger(n)) return 'Введите целое число';
+  if (!Number.isFinite(n)) return ENTER_NUMBER();
+  if (rule.int && !Number.isInteger(n)) return tr('Введите целое число', 'Enter a whole number');
   if (n < rule.min || n > rule.max) {
-    return `Допустимо от ${fmt(rule.min)} до ${fmt(rule.max)}${rule.unit ? ' ' + rule.unit : ''}`;
+    const unit = tr(rule.unit ?? '', rule.unitEn ?? rule.unit ?? '');
+    const range = tr(`Допустимо от ${fmt(rule.min)} до ${fmt(rule.max)}`, `Allowed from ${fmt(rule.min)} to ${fmt(rule.max)}`);
+    return unit ? `${range} ${unit}` : range;
   }
   return null;
 }
@@ -73,7 +82,7 @@ export function validate(f: FormState, options: OptionsResponse | null): FormErr
     if (!isApplicable(f, k)) continue;
     const raw = f[k].trim();
     if (raw === '') {
-      if (required.includes(k)) errors[k] = 'Обязательное поле';
+      if (required.includes(k)) errors[k] = REQUIRED();
       continue;
     }
     const msg = checkNumber(raw, NUM_RULES[k]);
@@ -89,35 +98,45 @@ export function validate(f: FormState, options: OptionsResponse | null): FormErr
 
   if (f.property_type === 'apartment' && !errors.floor && !errors.floors_total) {
     if (floor != null && floorsTotal != null && floor > floorsTotal) {
-      errors.floor = `Этаж не может быть больше этажности дома (${floorsTotal})`;
+      errors.floor = tr(
+        `Этаж не может быть больше этажности дома (${floorsTotal})`,
+        `Floor cannot be higher than the number of floors (${floorsTotal})`,
+      );
     }
   }
 
   if (!errors.living_area && !errors.kitchen_area && !errors.total_area && total != null) {
     const parts = (living ?? 0) + (kitchen ?? 0);
     if (parts > total) {
-      const msg = `Жилая площадь + кухня (${fmt(parts)} м²) больше общей (${fmt(total)} м²)`;
+      const msg = tr(
+        `Жилая площадь + кухня (${fmt(parts)} м²) больше общей (${fmt(total)} м²)`,
+        `Living area + kitchen (${fmt(parts)} m²) exceed the total area (${fmt(total)} m²)`,
+      );
       if (living != null) errors.living_area = msg;
       else errors.kitchen_area = msg;
     }
   }
 
   if (!errors.rooms && !errors.total_area && rooms != null && total != null && total / rooms < 8) {
-    errors.total_area = 'Слишком маленькая площадь для такого числа комнат (меньше 8 м² на комнату)';
+    errors.total_area = tr(
+      'Слишком маленькая площадь для такого числа комнат (меньше 8 м² на комнату)',
+      'Area is too small for this many rooms (less than 8 m² per room)',
+    );
   }
 
   if (f.property_type === 'apartment' && f.layout && !errors.rooms && rooms != null) {
     const layoutRooms = (options?.layout_rooms ?? {})[f.layout as Layout];
     if (layoutRooms != null && layoutRooms !== rooms) {
-      const name = options?.layouts.find((l) => l.value === f.layout)?.label ?? f.layout;
-      errors.rooms = `Планировка «${name}» означает ${layoutRooms} комн.`;
+      const ru = options?.layouts.find((l) => l.value === f.layout)?.label ?? f.layout;
+      const name = optionLabel('layouts', f.layout, ru);
+      errors.rooms = tr(`Планировка «${name}» означает ${layoutRooms} комн.`, `Layout “${name}” means ${layoutRooms} rooms`);
     }
   }
 
   if (f.offered_amount.trim() !== '') {
     const amount = parseNum(f.offered_amount);
-    if (amount == null) errors.offered_amount = 'Введите число';
-    else if (amount <= 0) errors.offered_amount = 'Цена должна быть больше нуля';
+    if (amount == null) errors.offered_amount = ENTER_NUMBER();
+    else if (amount <= 0) errors.offered_amount = tr('Цена должна быть больше нуля', 'Price must be greater than zero');
   }
 
   return errors;
@@ -125,9 +144,13 @@ export function validate(f: FormState, options: OptionsResponse | null): FormErr
 
 /** One short sentence explaining why the form cannot be submitted, or null. */
 export function blockReason(f: FormState, errors: FormErrors): string | null {
-  const missing = requiredFields(f).filter((k) => errors[k] === 'Обязательное поле');
-  if (missing.length) return `Заполните: ${missing.map((k) => NUM_RULES[k].label).join(', ')}`;
+  const missing = requiredFields(f).filter((k) => errors[k] === REQUIRED());
+  if (missing.length) {
+    const names = missing.map((k) => tr(NUM_RULES[k].label, NUM_RULES[k].labelEn)).join(', ');
+    return tr(`Заполните: ${names}`, `Fill in: ${names}`);
+  }
   const n = Object.keys(errors).length;
-  if (n) return n === 1 ? 'Исправьте ошибку в форме' : `Исправьте ошибки в форме (${n})`;
+  if (n === 1) return tr('Исправьте ошибку в форме', 'Fix the error in the form');
+  if (n) return tr(`Исправьте ошибки в форме (${n})`, `Fix the errors in the form (${n})`);
   return null;
 }

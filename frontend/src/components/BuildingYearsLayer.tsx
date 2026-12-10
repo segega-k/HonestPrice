@@ -8,9 +8,10 @@ import { api } from '../api';
 const AGE_WMS_URL = 'https://maps.tashkent.uz/agemaps/geoserver/age_tashkent/wms';
 // a stable object: react-leaflet reloads all WMS tiles whenever `params` changes identity
 const AGE_WMS_PARAMS: L.WMSParams = { layers: 'age_tashkent:ho_tashkent_wgs', format: 'image/png', transparent: true };
-const AGE_WMS_ATTRIBUTION = 'Годы постройки: <a href="https://age.tashkent.uz">Age Tashkent</a>';
+const AGE_WMS_ATTRIBUTION = '<a href="https://age.tashkent.uz">Age Tashkent</a>';
 
 /** Period colors of the Age Tashkent layer, for the legend. */
+/** Labels are year ranges; the first and the last one are translated where shown (see ageLabel). */
 export const AGE_LEGEND: { label: string; color: string }[] = [
   { label: 'до 1872', color: '#FFB301' },
   { label: '1878–1916', color: '#FF7801' },

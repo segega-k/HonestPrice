@@ -21,7 +21,7 @@ interface MetroStationRef {
   lat: number;
   lon: number;
 }
-/** Entry of data/reference/schools.json, malls.json and markets.json. */
+/** Entry of data/reference/schools.json, malls.json, markets.json and hospitals.json. */
 interface PoiRef {
   osm_id: string;
   name: string;
@@ -76,7 +76,7 @@ export class GeoService implements OnModuleInit {
   private metro: MetroStationRef[] = [];
   private districts: DistrictShape[] = [];
   private metroResponse: MetroStationsResponse = [];
-  private pois: Record<PoiKind, MapPoint[]> = { school: [], mall: [], market: [] };
+  private pois: Record<PoiKind, MapPoint[]> = { school: [], mall: [], market: [], hospital: [] };
   private roadIndex = new RoadIndex([]);
   private roadsJson = '{"type":"FeatureCollection","features":[]}';
   private districtsResponse: DistrictsResponse = { type: 'FeatureCollection', features: [] };
@@ -117,7 +117,12 @@ export class GeoService implements OnModuleInit {
         lat: p.lat,
         lon: p.lon,
       }));
-    this.pois = { school: loadPois('schools.json'), mall: loadPois('malls.json'), market: loadPois('markets.json') };
+    this.pois = {
+      school: loadPois('schools.json'),
+      mall: loadPois('malls.json'),
+      market: loadPois('markets.json'),
+      hospital: loadPois('hospitals.json'),
+    };
     const roadsRaw = readFileSync(resolve(dir, 'roads.geojson'), 'utf-8');
     const roads = JSON.parse(roadsRaw) as RoadsResponse;
     this.roadIndex = new RoadIndex(roads.features);
@@ -125,7 +130,7 @@ export class GeoService implements OnModuleInit {
     this.roadsJson = JSON.stringify(roads);
     this.log.log(
       `Loaded ${this.metro.length} metro stations, ${this.districts.length} districts, ` +
-        `${this.pois.school.length} schools, ${this.pois.mall.length} malls, ${this.pois.market.length} markets, ` +
+        `${this.pois.school.length} schools, ${this.pois.mall.length} malls, ${this.pois.market.length} markets, ${this.pois.hospital.length} hospitals, ` +
         `${roads.features.length} roads (${this.roadIndex.segmentCount} segments) from ${dir}`,
     );
   }
@@ -158,6 +163,10 @@ export class GeoService implements OnModuleInit {
 
   nearestMarket(lat: number, lon: number): NearbyPlace | null {
     return nearest(this.pois.market, lat, lon);
+  }
+
+  nearestHospital(lat: number, lon: number): NearbyPlace | null {
+    return nearest(this.pois.hospital, lat, lon);
   }
 
   /** Closest major road (trunk/primary/secondary), straight-line distance to the road line. */

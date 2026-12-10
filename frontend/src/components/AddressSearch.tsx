@@ -1,5 +1,6 @@
 import type { GeoSearchResult } from '@contract';
 import { useEffect, useId, useRef, useState } from 'react';
+import { tr } from '../i18n';
 import { api, isAbort } from '../api';
 
 const DEBOUNCE_MS = 500;
@@ -104,7 +105,7 @@ export function AddressSearch({ onPick }: Props) {
   return (
     <div className="search" ref={rootRef}>
       <label htmlFor={`${uid}-input`} className="visually-hidden">
-        Поиск адреса
+        {tr('Поиск адреса', 'Address search')}
       </label>
       <input
         id={`${uid}-input`}
@@ -114,7 +115,7 @@ export function AddressSearch({ onPick }: Props) {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={showList && active >= 0 ? `${uid}-opt-${active}` : undefined}
-        placeholder="Найти адрес: улица, дом, ориентир…"
+        placeholder={tr('Найти адрес: улица, дом, ориентир…', 'Find an address: street, house, landmark…')}
         autoComplete="off"
         maxLength={MAX_CHARS}
         value={query}
@@ -125,9 +126,9 @@ export function AddressSearch({ onPick }: Props) {
         onFocus={() => results.length && setOpen(true)}
         onKeyDown={onKeyDown}
       />
-      {status === 'loading' && <span className="spinner search-spinner" aria-label="Ищем…" />}
+      {status === 'loading' && <span className="spinner search-spinner" aria-label={tr('Ищем…', 'Searching…')} />}
       {showList && (
-        <ul className="search-list" id={listId} role="listbox" aria-label="Найденные адреса">
+        <ul className="search-list" id={listId} role="listbox" aria-label={tr('Найденные адреса', 'Found addresses')}>
           {results.map((r, i) => (
             <li
               key={`${r.lat},${r.lon},${i}`}
@@ -144,12 +145,15 @@ export function AddressSearch({ onPick }: Props) {
           ))}
           {status === 'done' && results.length === 0 && (
             <li className="search-empty" role="presentation">
-              Ничего не найдено. Попробуйте иначе или отметьте точку на карте.
+              {tr(
+                'Ничего не найдено. Попробуйте иначе или отметьте точку на карте.',
+                'Nothing found. Try different words or mark the point on the map.',
+              )}
             </li>
           )}
           {status === 'error' && (
             <li className="search-empty" role="presentation">
-              Поиск сейчас недоступен — отметьте точку на карте.
+              {tr('Поиск сейчас недоступен — отметьте точку на карте.', 'Search is unavailable right now — mark the point on the map.')}
             </li>
           )}
         </ul>
