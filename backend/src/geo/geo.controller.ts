@@ -119,7 +119,7 @@ export class GeoController {
     return this.geo.metroStations();
   }
 
-  /** Schools or shopping malls, for the optional map layers. */
+  /** Schools, shopping malls or bazaars, for the optional map layers. */
   @Get('pois')
   @ApiOkResponse({ description: 'Объекты: { name, lat, lon }[]' })
   @ApiBadRequestResponse({ description: 'Неизвестный kind' })
@@ -164,6 +164,7 @@ export async function locationInfo(
     nearest_metro: geo.nearestMetro(lat, lon),
     nearest_school: geo.nearestSchool(lat, lon),
     nearest_mall: geo.nearestMall(lat, lon),
+    nearest_market: geo.nearestMarket(lat, lon),
     nearest_major_road: geo.nearestMajorRoad(lat, lon),
     distance_to_center_km: geo.distanceToCenterKm(lat, lon),
     building: {

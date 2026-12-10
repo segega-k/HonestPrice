@@ -47,7 +47,7 @@ const ROAD_CLASS_TEXT: Record<RoadClass, string> = {
   secondary: 'второстепенная дорога',
 };
 
-/** «м. Чиланзар — 450 м · школа «№ 64» — 300 м · ТЦ «Next» — 1,2 км · магистраль «ул. Бунёдкор» — 120 м». */
+/** «м. Чиланзар — 450 м · школа «№ 64» — 300 м · ТЦ «Next» — 1,2 км · Чорсу базар — 800 м · магистраль «ул. Бунёдкор» — 120 м». */
 function nearbyText(g: GeoLookupResponse): string {
   const parts: string[] = [];
   const m = g.nearest_metro;
@@ -56,6 +56,8 @@ function nearbyText(g: GeoLookupResponse): string {
   if (s) parts.push(`${/школ|лице|гимнази/i.test(s.name) ? s.name : `школа «${s.name}»`} — ${distance(s.distance_m)}`);
   const t = g.nearest_mall;
   if (t) parts.push(`${/тц|трц|торгов|mall|молл/i.test(t.name) ? t.name : `ТЦ «${t.name}»`} — ${distance(t.distance_m)}`);
+  const b = g.nearest_market;
+  if (b) parts.push(`${/рын|базар|bozor|bazaar|market/i.test(b.name) ? b.name : `рынок «${b.name}»`} — ${distance(b.distance_m)}`);
   const r = g.nearest_major_road;
   if (r) {
     const cls = ROAD_CLASS_TEXT[r.road_class] ?? 'крупная дорога';

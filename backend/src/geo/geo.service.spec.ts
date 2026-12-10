@@ -33,11 +33,11 @@ describe('GeoService', () => {
     });
   });
 
-  describe('nearest school / mall', () => {
-    it.each(['school', 'mall'] as const)('returns the closest %s by haversine distance', (kind) => {
+  describe('nearest school / mall / market', () => {
+    it.each(['school', 'mall', 'market'] as const)('returns the closest %s by haversine distance', (kind) => {
       const lat = 41.2744;
       const lon = 69.205;
-      const p = kind === 'school' ? geo.nearestSchool(lat, lon) : geo.nearestMall(lat, lon);
+      const p = { school: geo.nearestSchool, mall: geo.nearestMall, market: geo.nearestMarket }[kind].call(geo, lat, lon);
       expect(p).toEqual({ name: expect.any(String), distance_m: expect.any(Number), lat: expect.any(Number), lon: expect.any(Number) });
       const all = geo.poisOf(kind).map((x) => haversineM(lat, lon, x.lat, x.lon));
       expect(p!.distance_m).toBe(Math.round(Math.min(...all)));
@@ -85,7 +85,7 @@ describe('GeoService', () => {
     });
 
     it('serves schools and malls as { name, lat, lon }', () => {
-      for (const kind of ['school', 'mall'] as const) {
+      for (const kind of ['school', 'mall', 'market'] as const) {
         const pois = geo.poisOf(kind);
         expect(pois.length).toBeGreaterThan(10);
         expect(Object.keys(pois[0]).sort()).toEqual(['lat', 'lon', 'name']);
