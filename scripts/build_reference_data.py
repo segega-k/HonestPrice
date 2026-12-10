@@ -4,14 +4,17 @@ Outputs (committed to the repo, used by BOTH backend and ML pipeline):
   data/reference/metro_stations.json  - metro stations with coordinates
   data/reference/districts.geojson    - 12 city districts (+ Yangi Toshkent) as polygons
   data/reference/schools.json         - general-education schools / lyceums (amenity=school)
-  data/reference/malls.json           - shopping malls (shop=mall)
+  data/reference/malls.json           - shopping malls: shop=mall plus objects whose name says it is a mall
+                                        (ТЦ / ТРЦ / Mall / Plaza / ЦУМ / savdo markazi ...), see build_malls()
+  data/reference/markets.json         - bazaars / markets (amenity=marketplace, named retail areas "базар/рынок")
   data/reference/roads.geojson        - major roads: trunk / primary / secondary (LineString)
 
 Usage:
   python scripts/build_reference_data.py              # download from Overpass
   python scripts/build_reference_data.py --raw DIR    # reuse raw Overpass JSON saved in DIR
                                                       # (metro_raw.json, d_<relation_id>.json,
-                                                      #  poi_school.json, poi_mall.json, roads_raw.json)
+                                                      #  poi_school.json, malls_raw.json, markets_raw.json,
+                                                      #  roads_raw.json)
 
 Data (c) OpenStreetMap contributors, ODbL.
 """
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -177,6 +181,145 @@ def build_pois(raw: Path | None, kind: str, osm_filter: str, default_name: str, 
     print(f"{kind}s: {len(out)}")
 
 
+# In OSM, Tashkent malls are tagged inconsistently: department_store, plain building, even marketplace.
+# So besides shop=mall we take anything whose NAME clearly says "mall", and drop housing/offices/hotels.
+MALL_NAME = re.compile(
+    r"(молл|\bmall\b|плаза|plaza|торгов\w*[- ]?(развлекательн\w* )?(центр|комплекс)|\bтрц\b|\bтрк\b|\bтц\b"
+    r"|\bцум\b|\bгум\b|универмаг|savdo (markazi|majmua)|shopping)", re.I)
+MALL_NAME_EXCLUDE = re.compile(r"(\bжк\b|\bбц\b|бизнес|business|hotel|отел|гостиниц|office|офис|палата)", re.I)
+NOT_A_MALL_TAGS = {"building": {"apartments", "residential", "hotel", "office", "construction", "house"},
+                   "landuse": {"residential", "construction"}}
+MALLS_BBOX = "41.15,69.10,41.45,69.50"
+
+
+def _in_tashkent(lat: float, lon: float, polygons: list) -> bool:
+    def inside(ring):
+        c, j = False, len(ring) - 1
+        for i in range(len(ring)):
+            (xi, yi), (xj, yj) = ring[i][:2], ring[j][:2]
+            if (yi > lat) != (yj > lat) and lon < (xj - xi) * (lat - yi) / (yj - yi) + xi:
+                c = not c
+            j = i
+        return c
+    return any(inside(poly[0]) for poly in polygons)
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-zа-яё0-9]", "", name.lower().replace("трц", "").replace("тц", "").replace("mall", ""))
+
+
+def _is_place_level(t: dict) -> bool:
+    """A whole mall (building / retail area / bazaar / department store), not a hotel, office, cafe or a single shop
+    that merely has "Plaza" or "savdo" in its name."""
+    if any(k in t for k in ("tourism", "office", "craft", "healthcare")):
+        return False
+    if "amenity" in t and t["amenity"] != "marketplace":
+        return False
+    if "shop" in t and t["shop"] not in ("mall", "department_store"):
+        return False
+    return any(k in t for k in ("building", "landuse", "shop", "amenity"))
+
+
+def build_malls(raw: Path | None) -> None:
+    b = MALLS_BBOX
+    q = (f'[out:json][timeout:170];(nwr["shop"="mall"]({b});nwr["shop"="department_store"]({b});'
+         f'nwr["name"~"(mall|молл|plaza|плаза|savdo|торгов|ТРЦ|ТРК|ТЦ|цум|гум|универмаг|shopping)",i]({b});'
+         f'nwr["amenity"="marketplace"]({b}););out center tags;')
+    d = load(raw, "malls_raw.json", q)
+    fc = json.loads((OUT / "districts.geojson").read_text(encoding="utf-8"))
+    polygons = [poly for f in fc["features"] for poly in f["geometry"]["coordinates"]]
+
+    markets, cands = [], []
+    for el in d["elements"]:
+        pos = _poi(el)
+        if not pos or not _in_tashkent(pos[0], pos[1], polygons):
+            continue
+        t = el.get("tags", {})
+        if any(k in t for k in ("highway", "public_transport", "railway", "route", "type")) and "shop" not in t:
+            continue
+        name = (t.get("name:ru") or t.get("name") or "").strip()
+        if t.get("amenity") == "marketplace" and not MALL_NAME.search(name):
+            markets.append(pos)  # a bazaar, not a mall (used below to drop market pavilions tagged shop=mall)
+            continue
+        if any(t.get(k) in v for k, v in NOT_A_MALL_TAGS.items()) or (name and MALL_NAME_EXCLUDE.search(name)):
+            continue
+        if t.get("shop") == "mall":
+            rank = 0
+        elif name and MALL_NAME.search(name) and _is_place_level(t):
+            rank = 1
+        else:
+            continue  # department_store / other without a mall-like name: corner shops, furniture, etc.
+        cands.append({"rank": rank, "named": bool(name), "name": name or "Торговый центр",
+                      "osm_id": f"{el['type']}/{el['id']}", "lat": pos[0], "lon": pos[1]})
+
+    def near(a, b, m):
+        return abs(a[0] - b[0]) * 111_000 < m and abs(a[1] - b[1]) * 84_000 < m
+
+    out = []
+    # named first, then shop=mall first: duplicates within 150 m keep the best one
+    for c in sorted(cands, key=lambda c: (not c["named"], c["rank"])):
+        p = (c["lat"], c["lon"])
+        if not c["named"] and any(near(p, m, 200) for m in markets):
+            continue  # unnamed "mall" pavilions of a bazaar
+        # the same mall mapped twice (building + point, or an unnamed copy): keep one. Different named malls
+        # next to each other (e.g. Атлас and Медиапарк) are both kept.
+        if any(near(p, (o["lat"], o["lon"]), 150) and (not c["named"] or not o["named"] or o["key"] == _norm(c["name"]))
+               for o in out):
+            continue
+        out.append({"osm_id": c["osm_id"], "name": c["name"], "lat": round(c["lat"], 6), "lon": round(c["lon"], 6),
+                    "named": c["named"], "key": _norm(c["name"])})
+    for o in out:
+        del o["named"], o["key"]
+    out.sort(key=lambda x: (x["name"], x["lat"]))
+    (OUT / "malls.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"malls: {len(out)}")
+
+
+MARKET_NAME = re.compile(r"(базар|рынок|bozor|bazar|market)", re.I)
+# supermarket chains are sometimes tagged as marketplace by mistake
+NOT_A_MARKET = re.compile(r"(korzinka|корзинк|makro|макро|havas|хавас|супермаркет|supermarket|мини.?маркет)", re.I)
+
+
+def build_markets(raw: Path | None) -> None:
+    b = MALLS_BBOX
+    q = (f'[out:json][timeout:170];(nwr["amenity"="marketplace"]({b});'
+         f'nwr["landuse"~"^(retail|commercial)$"]["name"~"(базар|рынок|bozor|bazar|market)",i]({b}););out center tags;')
+    d = load(raw, "markets_raw.json", q)
+    fc = json.loads((OUT / "districts.geojson").read_text(encoding="utf-8"))
+    polygons = [poly for f in fc["features"] for poly in f["geometry"]["coordinates"]]
+    cands = []
+    for el in d["elements"]:
+        pos = _poi(el)
+        if not pos or not _in_tashkent(pos[0], pos[1], polygons):
+            continue
+        t = el.get("tags", {})
+        names = " ".join(filter(None, (t.get("name:ru"), t.get("name"), t.get("name:en"))))
+        if NOT_A_MARKET.search(names):
+            continue
+        if t.get("amenity") != "marketplace" and not MARKET_NAME.search(names):
+            continue
+        name = (t.get("name:ru") or t.get("name") or "").strip()
+        cands.append({"named": bool(name), "name": name or "Рынок", "osm_id": f"{el['type']}/{el['id']}",
+                      "lat": pos[0], "lon": pos[1]})
+
+    def near(a, b, m):
+        return abs(a[0] - b[0]) * 111_000 < m and abs(a[1] - b[1]) * 84_000 < m
+
+    out = []
+    for c in sorted(cands, key=lambda c: not c["named"]):
+        p = (c["lat"], c["lon"])
+        # the same bazaar mapped as area + point, or its unnamed parts: keep one (300 m - bazaars are large)
+        if any(near(p, (o["lat"], o["lon"]), 300) and (not c["named"] or o["key"] == _norm(c["name"])) for o in out):
+            continue
+        out.append({"osm_id": c["osm_id"], "name": c["name"], "lat": round(c["lat"], 6), "lon": round(c["lon"], 6),
+                    "key": _norm(c["name"])})
+    for o in out:
+        del o["key"]
+    out.sort(key=lambda x: (x["name"], x["lat"]))
+    (OUT / "markets.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"markets: {len(out)}")
+
+
 ROAD_CLASSES = ("motorway", "trunk", "primary", "secondary")
 
 
@@ -216,5 +359,6 @@ if __name__ == "__main__":
     build_metro(args.raw)
     build_districts(args.raw)
     build_pois(args.raw, "school", '["amenity"="school"]', "Школа", SCHOOL_EXCLUDE)
-    build_pois(args.raw, "mall", '["shop"="mall"]', "Торговый центр")
+    build_malls(args.raw)
+    build_markets(args.raw)
     build_roads(args.raw)
