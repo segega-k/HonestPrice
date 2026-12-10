@@ -25,7 +25,8 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test --if-present
+      - run: npm test
+      - run: npm run test:e2e
       - run: npm run build
 
   frontend:
