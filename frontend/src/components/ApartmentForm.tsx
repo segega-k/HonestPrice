@@ -107,6 +107,8 @@ interface Props {
   value: FormState;
   onChange: (f: FormState) => void;
   onSubmit: () => void;
+  /** «Сбросить»: back to an empty form. */
+  onReset: () => void;
   errors: FormErrors;
   /** Why the submit button is disabled (no point, invalid form, …); null = can submit. */
   disabledReason: string | null;
@@ -145,6 +147,7 @@ export function ApartmentForm({
   value: f,
   onChange,
   onSubmit,
+  onReset,
   errors,
   disabledReason,
   loading,
@@ -172,6 +175,11 @@ export function ApartmentForm({
   };
   const advancedError = ADVANCED.some((k) => visibleError(k));
   const moreOpen = showMore || advancedError;
+  // the extra fields stay clipped while they slide; once open they may overflow (focus rings)
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!moreOpen) setSettled(false);
+  }, [moreOpen]);
 
   const errorNode = (k: keyof FormState) => {
     const e = visibleError(k);
@@ -363,8 +371,14 @@ export function ApartmentForm({
           : tr('▸ Дополнительные параметры (точнее оценка)', '▸ Extra parameters (more accurate estimate)')}
       </button>
 
-      {moreOpen && (
-        <div id={`${uid}-more`}>
+      {/* always rendered: opening slides the fields below down and fades the new ones in, closing reverses it */}
+      <div
+        className={`collapsible${moreOpen ? ' open' : ''}${settled ? ' settled' : ''}`}
+        onTransitionEnd={(e) => {
+          if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && moreOpen) setSettled(true);
+        }}
+      >
+        <div id={`${uid}-more`} className="collapsible-inner" inert={!moreOpen}>
           <fieldset>
             <legend>{tr('Дом', 'Building')}</legend>
             <div className="row">
@@ -406,7 +420,7 @@ export function ApartmentForm({
             {isFlat && <div className="row">{select('balcony', tr('Балкон', 'Balcony'), options.balcony_types, 'balcony_types')}</div>}
           </fieldset>
         </div>
-      )}
+      </div>
 
       <fieldset>
         <legend>{tr('Проверить предложенную цену (необязательно)', 'Check an offered price (optional)')}</legend>
@@ -443,6 +457,11 @@ export function ApartmentForm({
           {disabledReason}
         </p>
       )}
+      <div className="reset-row">
+        <button type="button" className="link reset-link" onClick={onReset}>
+          {tr('Сбросить', 'Reset')}
+        </button>
+      </div>
     </form>
   );
 }
