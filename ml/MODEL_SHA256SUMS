@@ -1,0 +1,10 @@
+# SHA-256 of the files delivered by the ML team. They must not be changed: the ML service refuses to start
+# and the tests fail if any of them differs. Paths are relative to ml/.
+6e0310cd37d38d17d381cb9183e080124437615ff67f80facf81245d08acee30  README.md
+4976b84a7db8a4a0a13e1c6028e4737d34ced309ea04afa06c10e39b9764c117  train.py
+92715d978901d691d764778be56b1fe08405da96e94363de64dd0310d75f7055  predict.py
+fa7c70c093a96a198943067db419e1d082dbefbd14dc5e7d0f8573d5958731c3  metrics.json
+246d7da59bc4853b86fa399f9b26440b281566e4872fa8ee7064ae3c3f3e4691  models/model_sale.joblib
+ee5765b2b0e4d95014bc2487fc8b6e2b4ecc0750e0a2bfb37953b1eee9de8682  models/cv_predictions_sale.csv
+13b36a356740ecb842e51003e1fb7c5b9740236879e210ba9d2e00563962dc24  data/all_listings.csv
+137214d18643b74107fcd9eb77cc2e6138e5d0586925f9c9173e6dc9608d0dce  data/all_listings.json

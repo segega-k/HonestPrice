@@ -4,6 +4,8 @@ import {
   LAYOUT_ROOMS,
   type EstimateResponse,
   type Factor,
+  type FactorKey,
+  type PropertyType,
   type Verdict,
 } from '../../../shared/contract';
 import { CurrencyService } from '../currency/currency.service';
@@ -11,8 +13,9 @@ import { BuildingAgeService } from '../geo/building-age.service';
 import { locationInfo } from '../geo/geo.controller';
 import { GeoService } from '../geo/geo.service';
 import { GeocoderService } from '../geo/geocoder.service';
-import { FEATURE_LABELS, LABELS } from '../options/labels';
+import { FACTOR_LABELS, LABELS, OTHER_FACTOR_LABEL } from '../options/labels';
 import type { EstimateRequestDto } from './estimate.dto';
+import { type ListingFacts, distanceText, listingText } from './listing-text';
 import { MlClient, type ModelFeatures } from './ml.client';
 
 const NEW_BUILDING_MAX_AGE = 5;
@@ -51,31 +54,21 @@ export class EstimateService {
       derived.push('is_new_building');
     }
 
+    // The model reads the listing columns below; everything else goes into the description (listing-text.ts).
+    const facts: ListingFacts = { request: req, yearBuilt, isNewBuilding: isNew, location };
     const features: ModelFeatures = {
-      lat: location.lat,
-      lon: location.lon,
-      district: location.district!.code,
-      dist_metro_m: location.nearest_metro?.distance_m ?? 0,
-      dist_center_km: location.distance_to_center_km,
       property_type: req.property_type,
-      layout: isHouse ? null : (req.layout ?? null),
-      land_area: isHouse ? (req.land_area ?? null) : null,
+      area_m2: req.total_area,
+      land_area_sotka: isHouse ? (req.land_area ?? null) : null,
       rooms: req.rooms,
-      total_area: req.total_area,
-      living_area: req.living_area ?? null,
-      kitchen_area: req.kitchen_area ?? null,
       floor: isHouse ? null : req.floor!,
-      floors_total: req.floors_total,
-      building_type: req.building_type ?? null,
-      year_built: yearBuilt,
-      is_new_building: isNew,
-      renovation: req.renovation ?? null,
-      furnishing: req.furnishing ?? null,
-      bathroom_type: req.bathroom_type ?? null,
-      bathrooms_count: req.bathrooms_count ?? null,
-      balcony: isHouse ? null : (req.balcony ?? null),
-      has_parking: req.has_parking ?? null,
-      has_elevator: isHouse ? null : (req.has_elevator ?? null),
+      total_floors: req.floors_total,
+      latitude: location.lat,
+      longitude: location.lon,
+      city: 'Toshkent',
+      district_norm: LABELS.districts[location.district!.code],
+      title: '',
+      description: listingText(facts),
     };
 
     const p = await this.ml.predict(features);
@@ -97,14 +90,25 @@ export class EstimateService {
       };
     }
 
-    const factors: Factor[] = p.contributions
-      .map((c) => ({
+    // what the user was asked about is shown factor by factor; the rest is summed into «Прочие факторы»
+    let other = 0;
+    const factors: Factor[] = [];
+    for (const c of p.contributions) {
+      if (!isShown(c.feature, req.property_type)) {
+        other += c.impact_usd;
+        continue;
+      }
+      factors.push({
         feature: c.feature,
-        label: FEATURE_LABELS[c.feature] ?? c.feature,
-        value: formatValue(c.feature, features),
+        label: FACTOR_LABELS[c.feature] ?? c.feature,
+        value: factorValue(c.feature, facts, features),
         impact_usd: Math.round(c.impact_usd * 10) / 10,
-      }))
-      .sort((a, b) => Math.abs(b.impact_usd) - Math.abs(a.impact_usd));
+      });
+    }
+    factors.sort((a, b) => Math.abs(b.impact_usd) - Math.abs(a.impact_usd));
+    if (p.contributions.some((c) => !isShown(c.feature, req.property_type))) {
+      factors.push({ feature: 'other', label: OTHER_FACTOR_LABEL, value: '', impact_usd: Math.round(other * 10) / 10 });
+    }
 
     return {
       contract_version: CONTRACT_VERSION,
@@ -135,6 +139,7 @@ export class EstimateService {
   private checkConsistency(r: EstimateRequestDto) {
     const errors: string[] = [];
     if (r.property_type === 'apartment') {
+      if (r.total_area > 500) errors.push('Площадь квартиры не больше 500 м²');
       if (r.floor != null && r.floor > r.floors_total) errors.push('Этаж не может быть больше этажности дома');
       const layoutRooms = r.layout ? LAYOUT_ROOMS[r.layout] : undefined;
       if (layoutRooms != null && layoutRooms !== r.rooms) {
@@ -148,44 +153,60 @@ export class EstimateService {
   }
 }
 
-const YES_NO = (v: boolean | null) => (v == null ? 'не указано' : v ? 'Да' : 'Нет');
+/**
+ * Factors about what the form asks the user. The others — urgent sale and the text itself (length, typical photo
+ * count), first line for an apartment, new building for a house — come from the listing text the backend writes
+ * and are shown together as «Прочие факторы».
+ */
+export function isShown(key: FactorKey, type: PropertyType): boolean {
+  switch (key) {
+    case 'urgent':
+    case 'listing':
+      return false;
+    case 'first_line':
+      return type === 'house';
+    case 'new_building':
+      return type === 'apartment';
+    default:
+      return true;
+  }
+}
 
-function formatValue(feature: string, f: ModelFeatures): string {
-  const v = (f as unknown as Record<string, unknown>)[feature];
-  switch (feature) {
+const YES_NO = (v: boolean | null | undefined) => (v == null ? 'не указано' : v ? 'Да' : 'Нет');
+const NOT_SET = 'не указано';
+
+/** Human value of an explanation factor: what the user / the map gave for it. */
+export function factorValue(key: FactorKey, facts: ListingFacts, f: ModelFeatures): string {
+  const r = facts.request;
+  const loc = facts.location;
+  switch (key) {
+    case 'area':
+      return `${f.area_m2} м²`;
+    case 'land_area':
+      return f.land_area_sotka == null ? NOT_SET : `${f.land_area_sotka} сот.`;
+    case 'rooms':
+      return String(f.rooms);
+    case 'floor':
+      return f.floor == null ? `${f.total_floors} эт.` : `${f.floor} из ${f.total_floors}`;
+    case 'location':
+      return `${loc.distance_to_center_km.toFixed(1).replace('.', ',')} км до центра`;
     case 'district':
-      return LABELS.districts[f.district];
-    case 'dist_metro_m':
-      return f.dist_metro_m >= 1000 ? `${(f.dist_metro_m / 1000).toFixed(1)} км` : `${f.dist_metro_m} м`;
-    case 'dist_center_km':
-      return `${f.dist_center_km.toFixed(1)} км`;
-    case 'total_area':
-    case 'living_area':
-    case 'kitchen_area':
-      return v == null ? 'не указано' : `${v} м²`;
+      return loc.district?.name ?? NOT_SET;
     case 'property_type':
       return LABELS.property_types[f.property_type];
-    case 'land_area':
-      return f.land_area == null ? 'не указано' : `${f.land_area} сот.`;
-    case 'layout':
-      return f.layout ? LABELS.layouts[f.layout] : 'не указано';
-    case 'floor':
-      return f.floor == null ? 'частный дом' : `${f.floor} из ${f.floors_total}`;
-    case 'building_type':
-      return f.building_type ? LABELS.building_types[f.building_type] : 'не указано';
     case 'renovation':
-      return f.renovation ? LABELS.renovations[f.renovation] : 'не указано';
+      return r.renovation ? LABELS.renovations[r.renovation] : NOT_SET;
     case 'furnishing':
-      return f.furnishing ? LABELS.furnishings[f.furnishing] : 'не указано';
-    case 'bathroom_type':
-      return f.bathroom_type ? LABELS.bathroom_types[f.bathroom_type] : 'не указано';
-    case 'balcony':
-      return f.balcony ? LABELS.balcony_types[f.balcony] : 'не указано';
-    case 'is_new_building':
-    case 'has_parking':
-    case 'has_elevator':
-      return YES_NO(v as boolean | null);
+      return r.furnishing ? LABELS.furnishings[r.furnishing] : NOT_SET;
+    case 'new_building':
+      return YES_NO(facts.isNewBuilding);
+    case 'parking':
+      return YES_NO(r.has_parking);
+    case 'metro':
+      return loc.nearest_metro ? `м. ${loc.nearest_metro.name} — ${distanceText(loc.nearest_metro.distance_m)}` : NOT_SET;
+    case 'first_line':
+      return YES_NO(r.is_first_line);
     default:
-      return v == null ? 'не указано' : String(v);
+      return NOT_SET;
   }
 }

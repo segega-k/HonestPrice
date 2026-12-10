@@ -78,14 +78,19 @@ h3 { margin: 20px 0 4px; }
   background: var(--card); border-radius: 12px; padding: 10px 12px;
   box-shadow: var(--shadow);
 }
-.right { display: flex; flex-direction: column; overflow-y: auto; padding: 20px 24px; background: var(--card); border-left: 1px solid var(--line); }
+/* position: relative keeps absolutely positioned descendants (e.g. .visually-hidden headings) inside the
+   scroll container: otherwise they extend the page and the whole layout, map included, scrolls */
+.right { position: relative; display: flex; flex-direction: column; overflow-y: auto; padding: 20px 24px; background: var(--card); border-left: 1px solid var(--line); }
 header { margin-bottom: 12px; }
 
 .form fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; padding: 8px 12px 12px; }
 .form legend { font-weight: 600; padding: 0 4px; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 13px; }
-.field input, .field select { padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; background: var(--input-bg); color: var(--text); }
+.field input, .field select, .field textarea { padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; background: var(--input-bg); color: var(--text); }
+.field textarea { resize: vertical; min-height: 64px; font-family: inherit; line-height: 1.4; }
+.description-hint { display: flex; justify-content: space-between; gap: 12px; }
+.description-hint .counter { flex: none; font-variant-numeric: tabular-nums; }
 .link { background: none; border: none; color: var(--accent); cursor: pointer; padding: 4px 0 12px; font-size: 14px; }
 .primary { width: 100%; padding: 12px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font-size: 16px; cursor: pointer; }
 .primary:disabled { background: var(--primary-disabled); color: var(--primary-disabled-text); cursor: default; }
@@ -338,3 +343,17 @@ header { margin-bottom: 12px; }
 :root[data-theme='dark'] .leaflet-control-attribution { background: rgb(26 32 41 / 0.8); color: var(--muted); }
 :root[data-theme='dark'] .leaflet-control-attribution a { color: var(--accent); }
 :root[data-theme='dark'] .leaflet-marker-icon.year-label { background: rgb(26 32 41 / 0.88); color: var(--text); }
+
+/* ── «Дороги»: Yandex map with live traffic under the Leaflet panes ── */
+.yandex-base { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.leaflet-container.with-yandex { background: transparent; }
+.traffic-level { margin: 2px 0 6px; font-size: 12px; }
+/* no key / failed to load: translucent grey screen with a notice (panels and the card stay above it) */
+.map-splash {
+  position: absolute; inset: 0; z-index: 950; display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgb(60 66 76 / 0.55); backdrop-filter: grayscale(0.6);
+}
+.map-splash p {
+  max-width: 440px; margin: 0; padding: 16px 20px; border-radius: 12px; text-align: center;
+  background: var(--card); color: var(--text); box-shadow: var(--shadow); font-size: 15px; line-height: 1.45;
+}

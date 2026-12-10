@@ -1,9 +1,9 @@
-import type { DistrictsResponse, LatLon, LocationInfo, MapPoint, NearbyPlace, RoadsResponse } from '@contract';
+import type { DistrictsResponse, LatLon, LocationInfo, MapPoint, NearbyPlace } from '@contract';
 import L from 'leaflet';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   CircleMarker,
   GeoJSON,
@@ -25,10 +25,11 @@ import {
   PLACE_KINDS,
   PLACE_LAYERS,
   type PlaceKind,
-  ROAD_STYLE,
+  type TrafficState,
   loadPrefs,
   savePrefs,
 } from './MapFilters';
+import { YANDEX_MAPS_API_KEY, YandexTrafficLayer } from './YandexTrafficLayer';
 
 // Leaflet's default icon paths break under bundlers — set them explicitly.
 const icon = L.icon({
@@ -97,14 +98,6 @@ function loadPoints(kind: PlaceKind): Promise<MapPoint[]> {
   }
   return pointsCache[kind]!;
 }
-let roadsCache: Promise<RoadsResponse> | null = null;
-function loadRoads(): Promise<RoadsResponse> {
-  roadsCache ??= api.roads().catch((e) => {
-    roadsCache = null;
-    throw e;
-  });
-  return roadsCache;
-}
 const DISTRICT_STYLE: L.PathOptions = {
   color: '#1f6feb',
   weight: 2,
@@ -113,38 +106,26 @@ const DISTRICT_STYLE: L.PathOptions = {
   interactive: false,
 };
 
-/** Major roads (non-interactive), drawn on one canvas: thousands of polylines stay fast. */
-function RoadsLayer() {
-  const map = useMap();
-  useEffect(() => {
-    let layer: L.GeoJSON | null = null;
-    let alive = true;
-    const renderer = L.canvas({ padding: 0.3 });
-    loadRoads()
-      .then((data) => {
-        if (!alive || data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) return;
-        // thin roads first, so trunks are drawn on top
-        const order = ['secondary', 'primary', 'trunk', 'motorway'];
-        const features = [...data.features]
-          .filter((f) => f?.geometry?.type === 'LineString')
-          .sort((a, b) => order.indexOf(a.properties?.road_class) - order.indexOf(b.properties?.road_class));
-        layer = L.geoJSON({ type: 'FeatureCollection', features } as GeoJSON.FeatureCollection, {
-          renderer,
-          interactive: false,
-          style: (f) => {
-            const st = ROAD_STYLE[f?.properties?.road_class as keyof typeof ROAD_STYLE] ?? ROAD_STYLE.secondary;
-            return { color: st.color, weight: st.weight, opacity: 0.85, lineCap: 'round', lineJoin: 'round' };
-          },
-        } as L.GeoJSONOptions).addTo(map);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-      layer?.remove();
-      renderer.remove(); // the renderer's <canvas> stays on the map otherwise
-    };
-  }, [map]);
-  return null;
+type DistrictFeature = DistrictsResponse['features'][number];
+
+/** Ray casting on one ring of [lon, lat] points. */
+function inRing(ring: number[][], lon: number, lat: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Is the point inside the district (Polygon / MultiPolygon, holes respected)? */
+export function inDistrict(f: DistrictFeature, p: LatLon): boolean {
+  const g = f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon;
+  const polygons = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  return polygons.some(
+    ([outer, ...holes]) => inRing(outer, p.lon, p.lat) && !holes.some((h) => inRing(h, p.lon, p.lat)),
+  );
 }
 
 function MapEvents({ onPick, onZoom }: { onPick: (p: LatLon) => void; onZoom: (z: number) => void }) {
@@ -180,8 +161,11 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
   const [points, setPoints] = useState<Partial<Record<PlaceKind, MapPoint[]>>>({});
   const [districts, setDistricts] = useState<DistrictsResponse | null>(null);
   const [prefs, setPrefs] = useState<MapPrefs>(loadPrefs);
+  // «Дороги»: live traffic on a Yandex map (needs VITE_YANDEX_MAPS_API_KEY)
+  const [traffic, setTraffic] = useState<TrafficState>({ status: YANDEX_MAPS_API_KEY ? 'loading' : 'no-key', level: null });
 
   const changePrefs = (p: MapPrefs) => {
+    if (p.mode !== prefs.mode && YANDEX_MAPS_API_KEY) setTraffic({ status: 'loading', level: null });
     setPrefs(p);
     savePrefs(p);
   };
@@ -212,11 +196,18 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
     };
   }, [prefs.layers, points]);
 
-  const districtCode = geo?.district?.code ?? null;
-  const district = useMemo(
-    () => districts?.features.find((f) => f.properties.code === districtCode) ?? null,
-    [districts, districtCode],
-  );
+  // The highlighted district. While the address of a new point is being looked up (geo = null), the outline
+  // stays if the new point is in the same district: clicking another house nearby must not make it blink.
+  const [district, setDistrict] = useState<DistrictFeature | null>(null);
+  const lookupCode = geo?.district?.code ?? null;
+  useEffect(() => {
+    if (!districts) return;
+    if (geo) {
+      setDistrict(districts.features.find((f) => f.properties.code === lookupCode) ?? null);
+    } else {
+      setDistrict((d) => (d && value && inDistrict(d, value) ? d : null));
+    }
+  }, [districts, geo, lookupCode, value]);
   const nearestOf: Record<PlaceKind, NearbyPlace | null | undefined> = {
     metro: geo?.nearest_metro,
     school: geo?.nearest_school,
@@ -225,7 +216,11 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
     hospital: geo?.nearest_hospital,
   };
   const showMetroLabels = zoom >= METRO_LABELS_ZOOM;
-  const muted = prefs.mode === 'roads';
+  const roads = prefs.mode === 'roads';
+  const yandexOn = roads && traffic.status !== 'no-key' && traffic.status !== 'error';
+  // the OSM basemap stays until the Yandex map is on screen; without Yandex the «Дороги» basemap is muted
+  const showOsm = !(roads && traffic.status === 'ready');
+  const muted = roads;
 
   return (
     <>
@@ -236,17 +231,25 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
         maxBounds={TASHKENT_BOUNDS}
         className="map"
       >
-        <TileLayer
-          // className is not reactive: remount when the basemap style changes.
-          // «Дороги» uses the same OSM tiles, muted with a CSS filter (CARTO light tiles now require an API key).
-          key={muted ? 'muted' : 'normal'}
-          className={muted ? 'base-tiles muted' : 'base-tiles'}
-          attribution={OSM_TILES.attribution}
-          url={OSM_TILES.url}
-          subdomains={OSM_TILES.subdomains}
-        />
+        {showOsm && (
+          <TileLayer
+            // className is not reactive: remount when the basemap style changes
+            key={muted ? 'muted' : 'normal'}
+            className={muted ? 'base-tiles muted' : 'base-tiles'}
+            attribution={OSM_TILES.attribution}
+            url={OSM_TILES.url}
+            subdomains={OSM_TILES.subdomains}
+          />
+        )}
         {prefs.mode === 'years' && <BuildingYearsLayer />}
-        {prefs.mode === 'roads' && <RoadsLayer />}
+        {yandexOn && (
+          <YandexTrafficLayer
+            apiKey={YANDEX_MAPS_API_KEY}
+            onReady={() => setTraffic((t) => ({ ...t, status: 'ready' }))}
+            onLevel={(level) => setTraffic((t) => ({ ...t, level }))}
+            onError={() => setTraffic({ status: 'error', level: null })}
+          />
+        )}
         <MapEvents onPick={onChange} onZoom={setZoom} />
         <FlyTo focus={focus} />
 
@@ -317,7 +320,22 @@ export function MapPicker({ value, onChange, geo, focus }: Props) {
           />
         )}
       </MapContainer>
-      <MapFilters prefs={prefs} onChange={changePrefs} zoom={zoom} />
+      {roads && (traffic.status === 'no-key' || traffic.status === 'error') && (
+        <div className="map-splash" role="status">
+          <p>
+            {traffic.status === 'no-key'
+              ? tr(
+                  'Добавьте, пожалуйста, переменную с API-ключом Яндекс Карт (VITE_YANDEX_MAPS_API_KEY) либо перейдите на другой вид карты.',
+                  'Please add the Yandex Maps API key variable (VITE_YANDEX_MAPS_API_KEY) or switch to another map view.',
+                )
+              : tr(
+                  'Не удалось загрузить Яндекс Карты. Проверьте API-ключ и подключение к интернету либо перейдите на другой вид карты.',
+                  'Yandex Maps could not be loaded. Check the API key and the internet connection or switch to another map view.',
+                )}
+          </p>
+        </div>
+      )}
+      <MapFilters prefs={prefs} onChange={changePrefs} zoom={zoom} traffic={traffic} />
     </>
   );
 }

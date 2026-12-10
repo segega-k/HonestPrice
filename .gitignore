@@ -1,9 +1,17 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
 *.log
 data/raw/
 data/interim/
 .DS_Store
 .idea/
 .vscode/
+
+# Python (ML service)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

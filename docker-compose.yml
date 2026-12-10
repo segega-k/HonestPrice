@@ -1,11 +1,18 @@
 services:
+  ml:
+    build:
+      context: ml
+    ports:
+      - '${ML_PORT:-8000}:8000'
+    restart: unless-stopped
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     environment:
       PORT: 3000
-      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://host.docker.internal:8000}
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml:8000}
       ML_TIMEOUT_MS: ${ML_TIMEOUT_MS:-5000}
       REFERENCE_DATA_DIR: /app/data/reference
       GEOCODER_ENABLED: ${GEOCODER_ENABLED:-true}
@@ -13,10 +20,11 @@ services:
       GEOCODER_USER_AGENT: ${GEOCODER_USER_AGENT:-HonestPrice/0.1 (university project)}
       FALLBACK_USD_UZS: ${FALLBACK_USD_UZS:-12100}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
     ports:
       - '${BACKEND_PORT:-3000}:3000'
+    depends_on:
+      ml:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -33,6 +41,8 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        VITE_YANDEX_MAPS_API_KEY: ${YANDEX_MAPS_API_KEY:-}
     ports:
       - '${FRONTEND_PORT:-8080}:80'
     depends_on:

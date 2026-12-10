@@ -4,6 +4,7 @@ import type {
   BuildingType,
   Currency,
   DistrictCode,
+  FactorKey,
   Furnishing,
   Layout,
   PropertyType,
@@ -75,30 +76,24 @@ export const LABELS = {
   } satisfies Record<DistrictCode, string>,
 };
 
-/** Labels for model features in the explanation report. Unknown features fall back to their name. */
-export const FEATURE_LABELS: Record<string, string> = {
-  district: 'Район',
-  dist_metro_m: 'Расстояние до метро',
-  dist_center_km: 'Расстояние до центра',
-  lat: 'Широта',
-  lon: 'Долгота',
+/** Labels for the explanation factors (FACTOR_KEYS in shared/contract.ts). Unknown keys fall back to the key. */
+export const FACTOR_LABELS: Record<FactorKey, string> = {
+  area: 'Площадь',
+  land_area: 'Участок',
   rooms: 'Количество комнат',
-  total_area: 'Общая площадь',
-  living_area: 'Жилая площадь',
-  kitchen_area: 'Площадь кухни',
-  floor: 'Этаж',
-  floors_total: 'Этажность дома',
+  floor: 'Этаж и этажность',
+  location: 'Расположение',
+  district: 'Район',
   property_type: 'Тип жилья',
-  layout: 'Планировка',
-  land_area: 'Площадь участка',
-  building_type: 'Материал стен',
-  year_built: 'Год постройки',
-  is_new_building: 'Новостройка',
   renovation: 'Ремонт',
   furnishing: 'Мебель',
-  bathroom_type: 'Санузел',
-  bathrooms_count: 'Количество санузлов',
-  balcony: 'Балкон',
-  has_parking: 'Парковка',
-  has_elevator: 'Лифт',
+  new_building: 'Новостройка',
+  parking: 'Парковка',
+  metro: 'Метро рядом',
+  urgent: 'Срочная продажа',
+  first_line: 'Первая линия',
+  listing: 'Описание',
 };
+
+/** The factor that sums the effects of things the form does not ask about. */
+export const OTHER_FACTOR_LABEL = 'Прочие факторы';

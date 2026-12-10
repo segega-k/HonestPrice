@@ -3,14 +3,14 @@
  *
  * Single source of truth for the frontend <-> backend API.
  * Backend <-> ML service contract: ModelFeatures / Prediction at the bottom of this file.
- * The ML service itself is built by the ML team; the backend only calls it.
+ * The model is the ML team's (ml/models/model_sale.joblib, unchanged); ml/service wraps it in HTTP.
  * Human-readable description: docs/CONTRACT.md
  *
  * Only types and plain constant arrays here: this file is imported by both the
  * React app (Vite) and the NestJS backend, so it must not import anything.
  */
 
-export const CONTRACT_VERSION = '0.10.0';
+export const CONTRACT_VERSION = '0.11.0';
 
 /** Market: SALE of residential property in Tashkent. All prices are total sale prices in USD. */
 
@@ -232,13 +232,13 @@ export interface EstimateRequest {
   location: LatLon; // required — point on the map
   property_type: PropertyType; // required — квартира / дом
   rooms: number; // required, 1..10
-  total_area: number; // required, m², 10..500; at least 8 m² per room
+  total_area: number; // required, m², 10..500 for apartments, 10..2000 for houses; at least 8 m² per room
   floor?: number | null; // required for apartment (1..60, <= floors_total); ignored for house
   floors_total: number; // required, 1..60 — этажей в доме
   layout?: Layout | null; // apartments only; studio/euro_N must match rooms (LAYOUT_ROOMS)
   land_area?: number | null; // houses only — площадь участка в сотках (1 сотка = 100 м²), 0.5..100
 
-  living_area?: number | null; // m², 5..400; living + kitchen <= total_area
+  living_area?: number | null; // m², 5..1500; living + kitchen <= total_area
   kitchen_area?: number | null; // m², 2..100
   building_type?: BuildingType | null;
   year_built?: number | null; // 1900..2030; backend may fill it from OSM
@@ -250,13 +250,28 @@ export interface EstimateRequest {
   balcony?: BalconyType | null; // apartments only
   has_parking?: boolean | null;
   has_elevator?: boolean | null; // apartments only
+  is_first_line?: boolean | null; // houses only — «первая линия»: the house faces a main road
+
+  /**
+   * Optional free text about the property, up to DESCRIPTION_MAX_LENGTH characters. The model was trained on
+   * listing texts: words like «евроремонт», «новостройка», «парковка» in it change the estimate.
+   */
+  description?: string | null;
 
   /** Optional: the price the user was offered, to check it against the market. */
   offered_price?: { amount: number; currency: Currency } | null;
 }
 
+export const DESCRIPTION_MAX_LENGTH = 2000;
+
+/**
+ * Explanation factors shown to the user. Factors about things the form does not ask (urgent sale, the text
+ * itself, first line for an apartment, new building for a house) are summed into one 'other' factor.
+ */
+export type ShownFactor = FactorKey | 'other';
+
 export interface Factor {
-  feature: string; // machine name, e.g. "total_area", "dist_metro_m"
+  feature: ShownFactor; // machine name, e.g. "area", "location"; 'other' = «Прочие факторы», always last
   label: string; // Russian label, e.g. "Общая площадь"
   value: string; // formatted value, e.g. "65 м²", "Юнусабадский район"
   impact_usd: number; // signed contribution to the sale price, USD
@@ -304,47 +319,56 @@ export interface ApiError {
 
 // ───────────────────────── Backend → ML service ─────────────────────────
 // POST {ML_SERVICE_URL}/predict   body: ModelFeatures   response: Prediction
-// GET  {ML_SERVICE_URL}/health    response: { status: 'ok', model_version: string }
-// The ML team implements this service. Description: docs/CONTRACT.md §4.
+// GET  {ML_SERVICE_URL}/health    response: { status: 'ok', model_version: string, model_sha256: string }
+// GET  {ML_SERVICE_URL}/model     response: the ML team's metrics.json (model comparison, accuracy)
+// Service: ml/service (FastAPI) around the ML team's model. Description: docs/CONTRACT.md §4.
 
-/** One property, validated and enriched by the backend. null = unknown (model must handle it). */
+/**
+ * One listing in the columns the model was trained on (ml/data/all_listings.csv, read by train.build_features).
+ * Everything the form has beyond these columns (renovation, furniture, year, wall material, elevator, kitchen,
+ * bathrooms, balcony, layout, parking, distances to metro / school / mall / market / hospital / road ...)
+ * is written by the backend into `description` as text, the way sellers write listings.
+ */
 export interface ModelFeatures {
-  // object type
-  property_type: PropertyType;
-  // location (computed by backend)
-  lat: number;
-  lon: number;
-  district: DistrictCode;
-  dist_metro_m: number;
-  dist_center_km: number;
-  // size and layout
+  property_type: PropertyType; // the model also knows 'land'; the site does not offer it
+  area_m2: number;
+  land_area_sotka: number | null; // houses only
   rooms: number;
-  total_area: number;
-  living_area: number | null;
-  kitchen_area: number | null;
-  layout: Layout | null; // always null for houses
-  land_area: number | null; // сотки; always null for apartments
-  // floor / building
-  floor: number | null; // always null for houses
-  floors_total: number;
-  building_type: BuildingType | null;
-  year_built: number | null;
-  is_new_building: boolean | null; // always null for houses
-  has_elevator: boolean | null; // always null for houses
-  has_parking: boolean | null;
-  // condition
-  renovation: Renovation | null;
-  furnishing: Furnishing | null;
-  bathroom_type: BathroomType | null;
-  bathrooms_count: number | null;
-  balcony: BalconyType | null; // always null for houses
+  floor: number | null; // null for houses
+  total_floors: number;
+  latitude: number;
+  longitude: number;
+  city: 'Toshkent'; // the model was trained on all of Uzbekistan; the site covers Tashkent city
+  district_norm: string | null; // Russian district name, as in the dataset: «Юнусабадский район»
+  title: string; // always '' (listing titles are not used)
+  description: string; // the user's text + the facts from the form and the map
 }
+
+/** Groups of model features in the explanation (ml/service/model.py FEATURE_FACTORS). */
+export const FACTOR_KEYS = [
+  'area', // area_m2, area_per_room
+  'land_area', // land_area_sotka (houses)
+  'rooms',
+  'floor', // floor, total_floors, floor ratio, first / last floor
+  'location', // coordinates, distance to the center
+  'district', // district, city
+  'property_type',
+  'renovation', // words in the description: ремонт / без ремонта
+  'furnishing',
+  'new_building',
+  'parking',
+  'metro',
+  'urgent',
+  'first_line',
+  'listing', // length of the description, number of photos (typical value)
+] as const;
+export type FactorKey = (typeof FACTOR_KEYS)[number];
 
 export interface Prediction {
   price_usd: number; // point estimate of the sale price, USD
-  low_usd: number; // lower bound of the market range
-  high_usd: number; // upper bound of the market range
-  base_usd: number; // average over training data; base_usd + sum(contributions) == price_usd
-  contributions: { feature: string; impact_usd: number }[]; // feature = a ModelFeatures field name
-  model_version: string;
+  low_usd: number; // lower bound of the 80% interval
+  high_usd: number; // upper bound of the 80% interval
+  base_usd: number; // model's average (SHAP bias); base_usd + sum(contributions) == price_usd
+  contributions: { feature: FactorKey; impact_usd: number }[];
+  model_version: string; // e.g. "LightGBM sale · 246d7da5" (start of the model file's SHA-256)
 }
