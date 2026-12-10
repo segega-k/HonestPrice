@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { GeocoderService } from './geocoder.service';
+import { GeocoderService, formatAddress } from './geocoder.service';
 
 const NOMINATIM_SEARCH = [
   {
@@ -67,5 +67,35 @@ describe('GeocoderService.search', () => {
   it('does nothing when the geocoder is disabled', async () => {
     await expect(create({ GEOCODER_ENABLED: 'false' }).search('Чиланзар')).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('formatAddress', () => {
+  it('street + house number + quarter', () => {
+    expect(formatAddress({ address: { road: 'Осиё улица', house_number: '86А', neighbourhood: 'Минор махалля' } })).toBe(
+      'Осиё улица, 86А, Минор махалля',
+    );
+  });
+
+  it('a building with only a number: the quarter stands in for the street', () => {
+    expect(formatAddress({ address: { house_number: '3', neighbourhood: 'Гульабад (Ц-26)', city: 'Ташкент' } })).toBe(
+      'Гульабад (Ц-26), дом 3',
+    );
+    expect(formatAddress({ address: { house_number: '12', residential: 'Чиланзар-9', city: 'Ташкент' } })).toBe(
+      'Чиланзар-9, дом 12',
+    );
+  });
+
+  it('never returns a bare house number', () => {
+    expect(formatAddress({ address: { house_number: '7', district: 'Чиланзарский район', city: 'Ташкент' } })).toBe(
+      'Чиланзарский район, дом 7',
+    );
+    expect(formatAddress({ address: { house_number: '7' } })).toBe('дом 7');
+  });
+
+  it('falls back to display_name without postcode and country', () => {
+    expect(
+      formatAddress({ display_name: 'Мечеть, Ташкент, 100000, Узбекистан', address: { city: 'Ташкент', country: 'Узбекистан' } }),
+    ).toBe('Мечеть');
   });
 });

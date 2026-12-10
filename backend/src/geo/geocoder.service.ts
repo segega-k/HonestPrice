@@ -15,12 +15,39 @@ const SEARCH_CACHE_LIMIT = 2000;
 const TASHKENT_VIEWBOX = '69.05,41.45,69.50,41.15';
 const SEARCH_LIMIT = 5;
 
-/** Short human-readable address from a Nominatim result with addressdetails=1. */
-function formatAddress(j: any): string | null {
+/**
+ * Short human-readable address from a Nominatim result with addressdetails=1.
+ * Many Tashkent buildings have only a house number and belong to a quarter / massif (Ц-26, Чиланзар-9)
+ * instead of a street, so the quarter stands in for the street: «Гульабад (Ц-26), дом 3».
+ * Never returns a bare house number.
+ */
+export function formatAddress(j: any): string | null {
   const a = j.address ?? {};
-  const street = [a.road, a.house_number].filter(Boolean).join(', ');
-  const area = a.neighbourhood ?? a.quarter ?? a.suburb;
-  return [street, area].filter(Boolean).join(', ') || j.display_name || null;
+  const pick = (...keys: string[]) => keys.map((k) => a[k]).find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+  const road = pick('road', 'pedestrian', 'footway', 'path');
+  const area = pick('neighbourhood', 'quarter', 'residential', 'locality', 'hamlet', 'suburb', 'city_district');
+  const house = pick('house_number');
+
+  const parts: string[] = [];
+  if (road) {
+    parts.push(house ? `${road}, ${house}` : road);
+    if (area && area !== road) parts.push(area);
+  } else if (area) {
+    parts.push(house ? `${area}, дом ${house}` : area);
+  } else if (house) {
+    // nothing but a number: say where it is from the larger units
+    const where = pick('suburb', 'district', 'city');
+    parts.push(where ? `${where}, дом ${house}` : `дом ${house}`);
+  }
+  if (parts.length) return parts.join(', ');
+
+  // no address details: the first meaningful pieces of display_name (without postcode / country)
+  const dn = typeof j.display_name === 'string' ? j.display_name : '';
+  const pieces = dn
+    .split(',')
+    .map((x: string) => x.trim())
+    .filter((x: string) => x && !/^\d{5,6}$/.test(x) && x !== a.country && x !== a.city);
+  return pieces.slice(0, 3).join(', ') || null;
 }
 
 function setBounded<K, V>(cache: Map<K, V>, limit: number, key: K, value: V) {
