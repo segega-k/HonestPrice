@@ -18,7 +18,14 @@ University AI project. Map and geo data © OpenStreetMap contributors (ODbL).
 - Apartments and houses: rooms, area, floor, floors, plot (sotka), renovation, furniture, wall material, year built,
   new building, elevator, parking, layout (studio, euro-2…), living area, kitchen, bathrooms, balcony.
 - Free-text description: the model was trained on listing texts and reads words like «евроремонт», «новостройка».
-- Client- and server-side validation with clear messages; the result is marked "outdated" when the inputs change.
+- The report opens in a dialog: a spinner while the price is calculated, then an animated reveal — the average
+  values first, the factors filling in one by one from the top while the dollar / percent counters and the price
+  run to the result, and finally the verdict on the offered price slides in above the charts.
+- Estimate history (button next to the address search): every estimate is kept in this browser; reopen its
+  report, put its point and answers back into the form, remove one or clear all.
+- "Reset" under the estimate button empties the form (the point on the map stays); the extra parameters open and
+  close with an animation.
+- Client- and server-side validation with clear messages.
 
 **Map**
 - Click a building or search an address (OpenStreetMap Nominatim, limited to Tashkent).
