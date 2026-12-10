@@ -106,9 +106,10 @@ header { margin-bottom: 12px; }
 .factor-label { display: flex; flex-direction: column; }
 .bar-track { position: relative; height: 10px; background: var(--track); border-radius: 5px; }
 .bar-track::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--track-mid); }
-.bar { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
-.bar.pos { left: 50%; background: var(--pos); }
-.bar.neg { right: 50%; background: var(--neg); }
+/* square at the centre line, rounded at the outer end */
+.bar { position: absolute; top: 0; bottom: 0; }
+.bar.pos { left: 50%; background: var(--pos); border-radius: 0 5px 5px 0; }
+.bar.neg { right: 50%; background: var(--neg); border-radius: 5px 0 0 5px; }
 .impact { text-align: right; font-variant-numeric: tabular-nums; }
 .impact.pos { color: var(--pos); }
 .impact.neg { color: var(--neg); }
@@ -383,9 +384,9 @@ header { margin-bottom: 12px; }
 .modal {
   width: min(640px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
   background: var(--card); color: var(--text); border-radius: 14px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
-  transform: translateY(12px) scale(0.98); transition: transform 0.2s ease; outline: none;
+  transform: translateY(8px) scale(0.985); transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1); outline: none;
 }
-.modal-backdrop.shown .modal { transform: none; }
+.modal-backdrop.shown .modal { transform: none; transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 0; }
 .modal-head h2 { margin: 0; font-size: 18px; }
 .modal-close {
@@ -456,3 +457,6 @@ header { margin-bottom: 12px; }
   .report-in { animation: none; }
   .collapsible.open > .collapsible-inner { overflow: visible; }
 }
+
+/* «Посчитать снова» at the bottom of the report */
+.report-again { margin-top: 16px; }
