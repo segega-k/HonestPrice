@@ -18,6 +18,9 @@ University AI project. Map and geo data © OpenStreetMap contributors (ODbL).
 - Apartments and houses: rooms, area, floor, floors, plot (sotka), renovation, furniture, wall material, year built,
   new building, elevator, parking, layout (studio, euro-2…), living area, kitchen, bathrooms, balcony.
 - Free-text description: the model was trained on listing texts and reads words like «евроремонт», «новостройка».
+- Two pricing models to choose from: **v1** — the ML team's model, from the market average; **v2** — from the
+  typical price of such a property in its district, adjusted by the listing's features (more accurate on
+  apartments and houses, see `docs/ml/MODEL_VERSIONS.md`).
 - Client- and server-side validation with clear messages; the result is marked "outdated" when the inputs change.
 
 **Map**
@@ -49,7 +52,8 @@ frontend/         React app (map on the left, form and result on the right)
 backend/          NestJS API: /api/v1 (Swagger UI: /api/docs)
 shared/           contract.ts — the single source of truth for all API and model types
 ml/               the ML team's work as delivered: model, training code, metrics, dataset (never edited)
-ml/service/       HTTP service around the model (FastAPI) + its tests
+ml/v2/            model v2 (district baseline): features, training script, model, report
+ml/service/       HTTP service around both models (FastAPI) + its tests
 data/reference/   metro, districts, schools, malls, markets, hospitals, roads (OpenStreetMap)
 scripts/          build_reference_data.py — regenerates data/reference from OpenStreetMap
 docs/CONTRACT.md  the API / data contract — read this first
@@ -64,6 +68,9 @@ service refuses to start and the tests fail if any of them changes. The rest of 
 the model reads listing columns (area, rooms, floors, coordinates, district) and the listing text, so the backend
 writes everything else from the form and all the distances into that text (`backend/src/estimate/listing-text.ts`).
 Details: [`docs/CONTRACT.md`](docs/CONTRACT.md) §4, [`docs/ml/MODEL_VERSIONS.md`](docs/ml/MODEL_VERSIONS.md).
+
+Model v2 (`ml/v2`) is ours: trained on the same dataset, which is only read, never changed. Retrain it with
+`cd ml && python -m v2.train_v2` (writes only into `ml/v2/`; then update `ml/v2/MODEL_SHA256SUMS`).
 
 ---
 

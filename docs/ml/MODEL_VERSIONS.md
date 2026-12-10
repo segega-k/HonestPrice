@@ -2,7 +2,7 @@
 
 All numbers come from the ML team's report [`ml/metrics.json`](../../ml/metrics.json) (5-fold cross-validation on 3209 sale listings after cleaning).
 
-This page only describes the path taken: the project holds one model — the final LightGBM (`ml/models/model_sale.joblib`, SHA-256 `246d7da5…`); the intermediate candidates were not saved and are not part of the project.
+Steps 1–4 below describe the ML team's path to v1 (`ml/models/model_sale.joblib`, SHA-256 `246d7da5…`); the intermediate candidates were not saved and are not part of the project. Model v2 is described further down.
 
 ## Versions
 
@@ -49,6 +49,49 @@ The website estimates apartments and houses; the model knows plots too, but with
 | Floors in the building | 2.2% |
 | Tashkent / not Tashkent | 1.9% |
 | Number of photos | 1.4% |
+
+## Model v2 — district baseline (`ml/v2`)
+
+v1 starts every estimate from the average over all listings and lets the features move it; the distance to the
+center took most of the credit for what is really the difference between districts (district and distance are
+strongly correlated, −0.61 on Tashkent apartments). v2 starts from the district:
+
+```
+price = typical price of this property type in this district × correction by LightGBM
+          apartments: district median price per m² × area
+          houses:     district median house price
+```
+
+- The district medians are shrunk towards the city and the whole dataset for districts with few listings
+  (weight n / (n + 30)), computed inside each cross-validation fold.
+- Distance to the center is relative to the district's typical distance.
+- "Urgent" is not a feature. Keyword patterns are cleaner (a bare «ремонт» used to match «требует ремонта» too)
+  and their direction is fixed by monotone constraints (renovation, furniture, parking, metro, first line can only
+  raise the price; «без ремонта / коробка» can only lower it).
+- Trained by `ml/v2/train_v2.py` on the **same unchanged dataset** (`ml/data/all_listings.csv`, SHA-256
+  `13b36a35…`, read-only) with the same cleaning and the same 5 folds as v1; v1 is cross-validated alongside on
+  those folds and reproduces the ML team's numbers exactly. Two choices (houses without per-m², shrink 30) were
+  picked among 4 variants on that CV.
+
+| | v1 | v2 |
+|---|---|---|
+| Median error, all | 12.2% | **11.9%** |
+| MAPE | **20.4%** | 20.5% |
+| Mean error | **$30,100** | $30,494 |
+| R² (log) | **0.832** | 0.831 |
+| Error ≤ 15% | 58.1% | **59.5%** |
+| Apartments, median error | 10.5% | **10.2%** |
+| Tashkent apartments, median error | 10.2% | **9.7%** |
+| Houses, median error | 22.7% | **21.7%** |
+| Plots, median error | 43.1% | **40.7%** |
+
+Effect on the explanation (Tashkent apartments, mean effect on the price): distance to the center **±19% → ±9%**;
+«ремонт» in the text when present **+1.1% → +1.9%**, «мебель» **+2.4% → +2.8%**. v2's explanation starts from
+"the typical price of such a property in this district".
+
+Both models are served by `ml/service`; the user picks one on the website (`POST /predict?model=v1|v2`). v1 stays
+exactly as delivered. Report: [`ml/v2/metrics_v2.json`](../../ml/v2/metrics_v2.json); v2 files are pinned in
+`ml/v2/MODEL_SHA256SUMS`.
 
 ## Next versions (the ML team's plan)
 
