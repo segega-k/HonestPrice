@@ -123,7 +123,7 @@ Two models share the same input (`ModelFeatures`) and output (`Prediction`):
 | `model` | What it is | Base of the explanation |
 |---|---|---|
 | `v1` | the ML team's LightGBM, `ml/models/model_sale.joblib`, unchanged | average over all listings (`base_scope: market`) |
-| `v2` | the district's typical price × LightGBM correction, `ml/v2/models/model_sale_v2.joblib`; trained on the same unchanged dataset | typical price of such a property in its district (`base_scope: district`); the district is not repeated as a factor |
+| `v2` | ensemble: ½ · log(v1) + ½ · log(district model — the district's typical price × LightGBM correction, `ml/v2/models/model_sale_v2.joblib`); trained on the same unchanged dataset | typical price of such a property in its district (`base_scope: district`); the district is not repeated as a factor |
 
 Comparison and how v2 works: [`docs/ml/MODEL_VERSIONS.md`](ml/MODEL_VERSIONS.md).
 

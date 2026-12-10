@@ -50,51 +50,53 @@ The website estimates apartments and houses; the model knows plots too, but with
 | Tashkent / not Tashkent | 1.9% |
 | Number of photos | 1.4% |
 
-## Model v2 — district baseline (`ml/v2`)
+## Model v2 — v1 + district model ensemble (`ml/v2`)
 
-v1 starts every estimate from the average over all listings and lets the features move it; the distance to the
-center took most of the credit for what is really the difference between districts (district and distance are
-strongly correlated, −0.61 on Tashkent apartments). v2 starts from the district:
+v2 averages two models that make different mistakes:
 
 ```
-price = typical price of an apartment / a house in this district × correction by LightGBM
+log(price v2) = ½ · log(v1) + ½ · log(district model)
 ```
 
-- **The base is the district's typical price, not "price per m² × area".** The model learns how the price grows
-  with the area — and that a square metre gets cheaper in big flats — instead of a fixed formula. The district's
-  price per m² is one of its features. Same flat in Yashnobod: 40 m² → $64,399 ($1,610/m²), 65 m² → $87,539,
-  90 m² → $106,749, 120 m² → $137,654 ($1,147/m²).
-- **Distance to the center is local:** relative to the district's typical distance (and can only lower the price
-  as it grows). The district itself already carries its share of the distance effect.
-- District medians are shrunk towards the city and the whole dataset for districts with few listings
-  (weight n / (n + 30)), computed inside each cross-validation fold.
-- "Urgent" is not a feature. Keyword patterns are cleaner (a bare «ремонт» used to match «требует ремонта» too)
-  and their direction is fixed by monotone constraints (renovation, furniture, parking, metro, first line can only
-  raise the price; «без ремонта / коробка» can only lower it).
-- Trained by `ml/v2/train_v2.py` on the **same unchanged dataset** (`ml/data/all_listings.csv`, SHA-256
-  `13b36a35…`, read-only) with the same cleaning and the same 5 folds as v1; v1 is cross-validated alongside on
-  those folds and reproduces the ML team's numbers exactly.
+- **v1** — the ML team's LightGBM, used exactly as delivered (`ml/models/model_sale.joblib`).
+- **District model** — starts from the typical price of an apartment / a house in the district and corrects it:
+  - the base is the district's typical price, **not** "price per m² × area": the model learns how the price grows
+    with the area and that a square metre gets cheaper in big flats (same flat in Yashnobod: 40 m² → $1,610/m²,
+    120 m² → $1,147/m²);
+  - the distance to the center is **local** — relative to the district's typical distance; the district itself
+    already carries its share of it;
+  - district medians are shrunk to the city / dataset for districts with few listings (weight n / (n + 30));
+  - no "urgent" feature; cleaner keyword patterns with a fixed direction (renovation, furniture, parking, metro,
+    first line can only raise the price, «без ремонта / коробка» only lower it).
 
-| | v1 | v2 |
-|---|---|---|
-| Median error, all | 12.2% | 12.2% |
-| MAPE | **20.4%** | 20.8% |
-| Mean error | **$30,100** | $30,378 |
-| R² (log) | **0.832** | 0.824 |
-| Error ≤ 15% | 58.1% | **58.4%** |
-| Apartments, median error | 10.5% | **10.4%** |
-| Tashkent apartments, median error | 10.2% | **9.9%** |
-| Houses, median error | 22.7% | 22.7% |
-| Plots, median error | **43.1%** | 44.8% |
+Why an ensemble: each single LightGBM variant we tried (district baseline, nearest-neighbour price features,
+stronger regularisation, separate models per property type) landed at the same ~12.2% on this data; the
+average of v1 and the district model is the only change that beat v1 on **both** checks below. Averaging
+different models is a standard way to cut the error on small tabular datasets.
 
-The accuracy is the same as v1's (slightly better on apartments, slightly worse on the mean error); the gain is
-the explanation. Tashkent apartments, mean effect on the price: location **±19% → ±12%** (distance alone ±11%);
-the area is an explained factor instead of a hidden multiplier. v2's explanation starts from "the typical price
-of such a property in this district" and does not repeat the district as a factor.
+Two checks, the same for every model:
+- **random CV** — the ML team's 5 folds (v1 reproduces their numbers exactly);
+- **spatial CV** — 5 folds over ~1.5 km map cells, so the listings next to a test one are never in training
+  (random folds can flatter models that learn from neighbours).
 
-Both models are served by `ml/service`; the user picks one on the website (`POST /predict?model=v1|v2`). v1 stays
-exactly as delivered. Report: [`ml/v2/metrics_v2.json`](../../ml/v2/metrics_v2.json); v2 files are pinned in
-`ml/v2/MODEL_SHA256SUMS`.
+| | v1 | district model | **v2 (ensemble)** |
+|---|---|---|---|
+| Random CV: median error | 12.2% | 12.2% | **11.9%** |
+| Random CV: MAPE | 20.4% | 20.8% | **20.2%** |
+| Random CV: mean error | $30,100 | $30,378 | **$29,837** |
+| Random CV: apartments / houses | 10.5% / 22.7% | 10.4% / 22.7% | **10.4% / 21.9%** |
+| Spatial CV: median error | 13.2% | 13.3% | **12.8%** |
+| Spatial CV: MAPE | 22.0% | 22.0% | **21.6%** |
+| Spatial CV: mean error | $31,844 | $31,487 | **$31,012** |
+| Spatial CV: apartments / houses | 11.5% / 25.0% | 11.7% / 22.9% | **11.3% / 23.6%** |
+
+The gain is modest (−0.3…−0.4 pp median error, −$300…−$800 mean error) but consistent. The real limit is the
+data: ~3,200 listings, 506 houses; more listings would help far more than another algorithm.
+
+The explanation is the same ½ / ½ mix of both models' SHAP contributions, so it adds up exactly to the price;
+it starts from "the typical price of such a property in this district". Trained by `ml/v2/train_v2.py` on the
+**unchanged dataset** (SHA-256 `13b36a35…`, read-only, checked before and after). Report:
+[`ml/v2/metrics_v2.json`](../../ml/v2/metrics_v2.json); v2 files are pinned in `ml/v2/MODEL_SHA256SUMS`.
 
 ## Next versions (the ML team's plan)
 
