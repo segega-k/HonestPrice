@@ -1,3 +1,4 @@
+import './theme'; // sets <html data-theme> before the first render
 import 'leaflet/dist/leaflet.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

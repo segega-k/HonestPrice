@@ -5,16 +5,16 @@ import type {
   GeoSearchResult,
   LatLon,
   OptionsResponse,
-  RoadClass,
 } from '@contract';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError, api, errorMessage, isAbort } from './api';
 import { AddressSearch } from './components/AddressSearch';
 import { ApartmentForm, EMPTY_FORM, type FormState, toRequest } from './components/ApartmentForm';
-import { HOSPITAL_NAME, type MapFocus, MapPicker } from './components/MapPicker';
+import { LocationCard } from './components/LocationCard';
+import { type MapFocus, MapPicker } from './components/MapPicker';
 import { ResultPanel } from './components/ResultPanel';
-import { distance, fmtDec } from './format';
-import { type Lang, LANGS, LangContext, optionLabel, registerRussianLabels, setLang as applyLang, getLang, tr } from './i18n';
+import { type Lang, LANGS, LangContext, registerRussianLabels, setLang as applyLang, getLang, tr } from './i18n';
+import { type Theme, getTheme, setTheme as applyTheme } from './theme';
 import { blockReason, validate } from './validation';
 
 /** Form fields that are prefilled from the building under the map point. */
@@ -25,11 +25,6 @@ type AutoFilled = Partial<Record<AutoField, BuildingDataSource>>;
 
 /** Hint under a field the app filled in itself (the user can still edit it). */
 const autoHint = () => tr('Определено автоматически', 'Detected automatically');
-const SOURCE_NAME: Record<BuildingDataSource, string> = {
-  age_tashkent: 'Age Tashkent',
-  osm: 'OpenStreetMap',
-};
-
 /** Building values from the lookup that are safe to put into the form (within the form's limits), else ''. */
 function buildingValues(g: GeoLookupResponse): Record<AutoField, string> {
   const ok = (v: number | null | undefined, min: number, max: number) =>
@@ -41,47 +36,6 @@ function buildingValues(g: GeoLookupResponse): Record<AutoField, string> {
   };
 }
 
-const ROAD_CLASS_TEXT: Record<RoadClass, [ru: string, en: string]> = {
-  motorway: ['автомагистраль', 'motorway'],
-  trunk: ['магистраль', 'trunk road'],
-  primary: ['основная дорога', 'primary road'],
-  secondary: ['второстепенная дорога', 'secondary road'],
-};
-
-/** «м. Чиланзар — 450 м · школа «№ 64» — 300 м · ТЦ «Next» — 1,2 км · Чорсу базар — 800 м · магистраль «ул. Бунёдкор» — 120 м». */
-function nearbyText(g: GeoLookupResponse): string {
-  const parts: string[] = [];
-  const m = g.nearest_metro;
-  if (m) parts.push(`${tr('м.', 'metro')} ${m.name} — ${distance(m.distance_m)}`);
-  const s = g.nearest_school;
-  if (s)
-    parts.push(
-      `${/школ|лице|гимнази|school/i.test(s.name) ? s.name : tr(`школа «${s.name}»`, `school “${s.name}”`)} — ${distance(s.distance_m)}`,
-    );
-  const t = g.nearest_mall;
-  if (t)
-    parts.push(
-      `${/тц|трц|торгов|mall|молл/i.test(t.name) ? t.name : tr(`ТЦ «${t.name}»`, `mall “${t.name}”`)} — ${distance(t.distance_m)}`,
-    );
-  const b = g.nearest_market;
-  if (b)
-    parts.push(
-      `${/рын|базар|bozor|bazaar|market/i.test(b.name) ? b.name : tr(`рынок «${b.name}»`, `market “${b.name}”`)} — ${distance(b.distance_m)}`,
-    );
-  const h = g.nearest_hospital;
-  if (h)
-    parts.push(
-      `${HOSPITAL_NAME.test(h.name) ? h.name : tr(`больница «${h.name}»`, `hospital “${h.name}”`)} — ${distance(h.distance_m)}`,
-    );
-  const r = g.nearest_major_road;
-  if (r) {
-    const cls = ROAD_CLASS_TEXT[r.road_class] ?? ['крупная дорога', 'major road'];
-    const q = (n: string) => tr(` «${n}»`, ` “${n}”`);
-    parts.push(`${tr(cls[0], cls[1])}${r.name ? q(r.name) : ''} — ${distance(r.distance_m)}`);
-  }
-  return parts.join(' · ');
-}
-
 /** Identity of the inputs an estimate was made for (to detect an outdated result). */
 const snapshot = (form: FormState, point: LatLon | null) => JSON.stringify([form, point]);
 
@@ -90,6 +44,11 @@ export function App() {
   const changeLang = (l: Lang) => {
     applyLang(l);
     setLangState(l);
+  };
+  const [theme, setThemeState] = useState<Theme>(getTheme);
+  const changeTheme = (t: Theme) => {
+    applyTheme(t);
+    setThemeState(t);
   };
   const [options, setOptions] = useState<OptionsResponse | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
@@ -227,48 +186,7 @@ export function App() {
       <div className="left">
         <AddressSearch onPick={onSearchPick} />
         <MapPicker value={point} onChange={setPoint} geo={geo} focus={focus} />
-        <div className="geo-card" aria-live="polite">
-          {!point && (
-            <span className="muted">
-              {tr('Нажмите на карту или найдите адрес, чтобы отметить жильё', 'Click the map or search for an address to mark the property')}
-            </span>
-          )}
-          {point && !geo && !geoError && (
-            <span className="muted">
-              <span className="spinner" aria-hidden="true" /> {tr('Определяем адрес…', 'Looking up the address…')}
-            </span>
-          )}
-          {geoError && <span className="error">{geoError.text}</span>}
-          {geo && (
-            <>
-              <div>
-                <b>{geo.address ?? tr('Адрес не найден', 'Address not found')}</b>
-              </div>
-              <div className="muted">
-                {geo.district && optionLabel('districts', geo.district.code, geo.district.name)}
-                {geo.district && ' · '}
-                {tr(
-                  `до центра ${fmtDec(geo.distance_to_center_km)} км`,
-                  `${fmtDec(geo.distance_to_center_km)} km to the center`,
-                )}
-              </div>
-              {nearbyText(geo) && <div className="muted geo-nearby">{nearbyText(geo)}</div>}
-              {(geo.building?.year_built != null || geo.building?.floors_total != null) && (
-                <div className="muted geo-building">
-                  {geo.building.year_built != null && (
-                    <>
-                      {tr('Год постройки', 'Year built')}: <b className="geo-year">{geo.building.year_built}</b>
-                      {geo.building.year_source && ` (${SOURCE_NAME[geo.building.year_source]})`}
-                    </>
-                  )}
-                  {geo.building.year_built != null && geo.building.floors_total != null && ' · '}
-                  {geo.building.floors_total != null &&
-                    `${tr('этажей в доме', 'floors')}: ${geo.building.floors_total}`}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        <LocationCard point={point} geo={geo} geoError={geoError} />
       </div>
 
       <main className="right">
@@ -314,7 +232,22 @@ export function App() {
             onRefresh={disabledReason ? undefined : submit}
           />
         )}
-        <footer className="lang-switch">
+        <footer className="prefs-bar">
+          <div className="segmented small" role="radiogroup" aria-label={tr('Тема оформления', 'Color theme')}>
+            {(['light', 'dark'] as const).map((t) => (
+              <button
+                type="button"
+                key={t}
+                role="radio"
+                aria-checked={theme === t}
+                className={theme === t ? 'on' : ''}
+                onClick={() => changeTheme(t)}
+              >
+                <span aria-hidden="true">{t === 'light' ? '☀' : '☾'}</span>{' '}
+                {t === 'light' ? tr('Светлая', 'Light') : tr('Тёмная', 'Dark')}
+              </button>
+            ))}
+          </div>
           <div className="segmented small" role="radiogroup" aria-label={tr('Язык интерфейса', 'Interface language')}>
             {LANGS.map((l) => (
               <button
