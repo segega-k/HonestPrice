@@ -10,7 +10,7 @@ import {
 } from '@contract';
 import { useEffect, useId, useState } from 'react';
 import { optionLabel, tr } from '../i18n';
-import { type FormErrors, parseNum } from '../validation';
+import { type FormErrors, HOUSE_MAX_AREA, parseNum } from '../validation';
 
 /** Raw form state: strings for inputs, '' = not filled. */
 export interface FormState {
@@ -281,7 +281,12 @@ export function ApartmentForm({
             </select>
             {errorNode('rooms')}
           </div>
-          {input('total_area', tr('Общая площадь, м² *', 'Total area, m² *'), { required: true, min: 10, max: 500, step: 0.1 })}
+          {input('total_area', tr('Общая площадь, м² *', 'Total area, m² *'), {
+            required: true,
+            min: 10,
+            max: isFlat ? 500 : HOUSE_MAX_AREA,
+            step: 0.1,
+          })}
         </div>
         <div className="row">
           {isFlat && input('floor', tr('Этаж *', 'Floor *'), { required: true, min: 1, max: 60, step: 1 })}
@@ -384,7 +389,7 @@ export function ApartmentForm({
               </div>
             )}
             <div className="row">
-              {input('living_area', tr('Жилая площадь, м²', 'Living area, m²'), { min: 5, max: 400, step: 0.1 })}
+              {input('living_area', tr('Жилая площадь, м²', 'Living area, m²'), { min: 5, max: 1500, step: 0.1 })}
               {input('kitchen_area', tr('Кухня, м²', 'Kitchen, m²'), { min: 2, max: 100, step: 0.1 })}
             </div>
             <div className="row">
