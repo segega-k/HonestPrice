@@ -64,36 +64,27 @@ const apartment = (over: Partial<EstimateRequestDto> = {}): EstimateRequestDto =
 const house = (over: Partial<EstimateRequestDto> = {}): EstimateRequestDto =>
   apartment({ property_type: 'house', rooms: 4, total_area: 150, floor: null, floors_total: 2, ...over });
 
-/** Exactly the ModelFeatures keys (shared/contract.ts). Website-only data must never reach the ML service. */
+/** Exactly the ModelFeatures keys (shared/contract.ts): the columns the ML team's model reads. */
 const MODEL_FEATURE_KEYS = [
-  'balcony',
-  'bathroom_type',
-  'bathrooms_count',
-  'building_type',
-  'dist_center_km',
-  'dist_metro_m',
-  'district',
+  'area_m2',
+  'city',
+  'description',
+  'district_norm',
   'floor',
-  'floors_total',
-  'furnishing',
-  'has_elevator',
-  'has_parking',
-  'is_new_building',
-  'kitchen_area',
-  'land_area',
-  'lat',
-  'layout',
-  'living_area',
-  'lon',
+  'land_area_sotka',
+  'latitude',
+  'longitude',
   'property_type',
-  'renovation',
   'rooms',
-  'total_area',
-  'year_built',
+  'title',
+  'total_floors',
 ];
 
+/** The listing text the backend sent to the model in the first call. */
+const sentText = (predict: jest.Mock) => (predict.mock.calls[0][0] as ModelFeatures).description;
+
 describe('EstimateService', () => {
-  it('sends the ML service exactly the ModelFeatures keys, nothing from the website-only geo data', async () => {
+  it('sends the ML service exactly the model columns; everything else goes into the description', async () => {
     const { service, predict } = setup({ year_built: 1980, floors_total: 9 }, null, { year: 1975, floors: 5 });
     await service.estimate(apartment());
     expect(Object.keys(predict.mock.calls[0][0]).sort()).toEqual(MODEL_FEATURE_KEYS);
@@ -123,6 +114,12 @@ describe('EstimateService', () => {
       );
     });
 
+    it('rejects an apartment over 500 m² (houses go up to 2000)', async () => {
+      const { service } = setup();
+      await expect(service.estimate(apartment({ total_area: 600, rooms: 6 }))).rejects.toThrow(BadRequestException);
+      await expect(service.estimate(house({ total_area: 600, rooms: 6 }))).resolves.toBeDefined();
+    });
+
     it('returns 422 for a point outside Tashkent', async () => {
       const { service } = setup({}, () => null);
       await expect(service.estimate(apartment())).rejects.toThrow(UnprocessableEntityException);
@@ -130,47 +127,54 @@ describe('EstimateService', () => {
   });
 
   describe('features sent to the ML service', () => {
-    it('nulls apartment-only fields for houses and keeps land_area', async () => {
+    it('maps the form to the model columns for a house', async () => {
       const { service, predict } = setup();
       await service.estimate(
-        house({
-          floor: 2,
-          layout: 'separate',
-          balcony: 'loggia',
-          is_new_building: true,
-          has_elevator: true,
-          land_area: 6,
-        }),
+        house({ floor: 2, layout: 'separate', balcony: 'loggia', is_new_building: true, has_elevator: true, land_area: 6 }),
       );
-      const f = predict.mock.calls[0][0];
-      expect(f).toMatchObject({
+      expect(predict.mock.calls[0][0]).toMatchObject({
         property_type: 'house',
+        area_m2: 150,
+        rooms: 4,
         floor: null,
-        layout: null,
-        balcony: null,
-        is_new_building: null,
-        has_elevator: null,
-        land_area: 6,
+        total_floors: 2,
+        land_area_sotka: 6,
+        title: '',
       });
+      // apartment-only answers are not written for a house
+      expect(sentText(predict)).not.toMatch(/лоджия|Новостройка|лифт|Планировка/i);
     });
 
-    it('nulls land_area for apartments', async () => {
+    it('maps the form to the model columns for an apartment', async () => {
       const { service, predict } = setup();
       await service.estimate(apartment({ land_area: 6, layout: 'euro_2', has_elevator: true }));
-      const f = predict.mock.calls[0][0];
-      expect(f).toMatchObject({ land_area: null, layout: 'euro_2', floor: 4, has_elevator: true });
+      expect(predict.mock.calls[0][0]).toMatchObject({ land_area_sotka: null, floor: 4, total_floors: 9, area_m2: 55 });
+      expect(sentText(predict)).toContain('Планировка: евродвушка.');
+      expect(sentText(predict)).toContain('Есть лифт.');
     });
 
-    it('adds geo features computed by the backend', async () => {
+    it('adds the location and writes every distance into the description', async () => {
       const { service, predict } = setup();
       await service.estimate(apartment());
       expect(predict.mock.calls[0][0]).toMatchObject({
-        lat: 41.3668,
-        lon: 69.2923,
-        district: 'yunusabad',
-        dist_metro_m: 781,
-        dist_center_km: 5.51,
+        latitude: 41.3668,
+        longitude: 69.2923,
+        city: 'Toshkent',
+        district_norm: 'Юнусабадский район',
       });
+      const text = sentText(predict);
+      expect(text).toContain('метро «Юнусабад» — 780 м');
+      expect(text).toContain('школа «Школа №1» — 250 м');
+      expect(text).toContain('крупная дорога «проспект Амира Темура» — 120 м');
+      expect(text).toContain('до центра города — 5,5 км');
+    });
+
+    it("puts the user's own description first", async () => {
+      const { service, predict } = setup();
+      await service.estimate(apartment({ description: '  Вид на парк, тихий двор.  ', renovation: 'euro' }));
+      const text = sentText(predict);
+      expect(text.startsWith('Вид на парк, тихий двор.\n')).toBe(true);
+      expect(text).toContain('Евроремонт.');
     });
   });
 
@@ -214,7 +218,8 @@ describe('EstimateService', () => {
       const { service, predict } = setup({ year_built: recentYear });
       const r = await service.estimate(apartment());
       expect(r.derived_fields).toEqual(['year_built', 'is_new_building']);
-      expect(predict.mock.calls[0][0]).toMatchObject({ year_built: recentYear, is_new_building: true });
+      expect(sentText(predict)).toContain(`Год постройки: ${recentYear}. `);
+      expect(sentText(predict)).toContain('Новостройка.');
       expect(r.location.building.year_built).toBe(recentYear);
     });
 
@@ -222,7 +227,8 @@ describe('EstimateService', () => {
       const { service, predict } = setup({ year_built: recentYear, floors_total: 5 }, null, { year: 1962, floors: 4 });
       const r = await service.estimate(apartment());
       expect(r.derived_fields).toEqual(['year_built', 'is_new_building']);
-      expect(predict.mock.calls[0][0]).toMatchObject({ year_built: 1962, is_new_building: false });
+      expect(sentText(predict)).toContain('Год постройки: 1962.');
+      expect(sentText(predict)).toContain('Вторичный фонд.');
       expect(r.location.building).toEqual({ year_built: 1962, floors_total: 4, year_source: 'age_tashkent' });
     });
 
@@ -242,14 +248,14 @@ describe('EstimateService', () => {
       const { service, predict } = setup();
       const r = await service.estimate(apartment({ year_built: 1975 }));
       expect(r.derived_fields).toEqual(['is_new_building']);
-      expect(predict.mock.calls[0][0].is_new_building).toBe(false);
+      expect(sentText(predict)).toContain('Вторичный фонд.');
     });
 
     it('keeps user-provided values and derives nothing', async () => {
       const { service, predict } = setup({ year_built: recentYear });
       const r = await service.estimate(apartment({ year_built: 1990, is_new_building: false }));
       expect(r.derived_fields).toEqual([]);
-      expect(predict.mock.calls[0][0]).toMatchObject({ year_built: 1990, is_new_building: false });
+      expect(sentText(predict)).toContain('Год постройки: 1990.');
       expect(r.location.building).toMatchObject({ year_built: 1990, year_source: null });
     });
 
@@ -257,14 +263,14 @@ describe('EstimateService', () => {
       const { service, predict } = setup();
       const r = await service.estimate(apartment());
       expect(r.derived_fields).toEqual([]);
-      expect(predict.mock.calls[0][0]).toMatchObject({ year_built: null, is_new_building: null });
+      expect(sentText(predict)).not.toMatch(/Год постройки|Новостройка|Вторичный фонд/);
     });
 
     it('never derives is_new_building for houses', async () => {
       const { service, predict } = setup({ year_built: recentYear });
       const r = await service.estimate(house());
       expect(r.derived_fields).toEqual(['year_built']);
-      expect(predict.mock.calls[0][0].is_new_building).toBeNull();
+      expect(sentText(predict)).not.toMatch(/Новостройка|Вторичный фонд/);
     });
   });
 });
