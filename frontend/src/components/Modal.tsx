@@ -36,24 +36,31 @@ export function Modal({ open, onClose, title, hideTitle, className, children }: 
     return () => clearTimeout(t);
   }, [open]);
 
+  // onClose may be a new function on every render: read it through a ref, so that typing elsewhere on the page
+  // (which re-renders the parent) never re-runs the focus logic below
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // focus moves into the dialog when it appears and back to where it was ONLY when it goes away
   useEffect(() => {
-    if (!mounted) {
-      returnFocus.current?.focus?.();
-      return;
-    }
+    if (!mounted) return;
     dialogRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [mounted, onClose]);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      returnFocus.current?.focus?.();
+      returnFocus.current = null;
+    };
+  }, [mounted]);
 
   if (!mounted) return null;
   return createPortal(
     <div
       className={shown ? 'modal-backdrop shown' : 'modal-backdrop'}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current()}
     >
       <div
         ref={dialogRef}
