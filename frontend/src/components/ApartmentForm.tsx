@@ -1,4 +1,13 @@
-import type { Currency, EstimateRequest, LatLon, Layout, Option, OptionsResponse, PropertyType } from '@contract';
+import {
+  type Currency,
+  DESCRIPTION_MAX_LENGTH,
+  type EstimateRequest,
+  type LatLon,
+  type Layout,
+  type Option,
+  type OptionsResponse,
+  type PropertyType,
+} from '@contract';
 import { useEffect, useId, useState } from 'react';
 import { optionLabel, tr } from '../i18n';
 import { type FormErrors, parseNum } from '../validation';
@@ -24,6 +33,8 @@ export interface FormState {
   balcony: string;
   has_parking: string;
   has_elevator: string;
+  /** Free text about the property; the model reads listing texts. */
+  description: string;
   offered_amount: string;
   offered_currency: Currency;
 }
@@ -48,6 +59,7 @@ export const EMPTY_FORM: FormState = {
   balcony: '',
   has_parking: '',
   has_elevator: '',
+  description: '',
   offered_amount: '',
   offered_currency: 'USD',
 };
@@ -82,6 +94,7 @@ export function toRequest(f: FormState, location: LatLon): EstimateRequest {
     balcony: isFlat ? str(f.balcony) : null,
     has_parking: bool(f.has_parking),
     has_elevator: isFlat ? bool(f.has_elevator) : null,
+    description: f.description.trim() || null,
     offered_price: offered ? { amount: offered, currency: f.offered_currency } : null,
   };
 }
@@ -287,6 +300,44 @@ export function ApartmentForm({
         <div className="row">
           {select('renovation', tr('Ремонт', 'Renovation'), options.renovations, 'renovations')}
           {select('furnishing', tr('Мебель', 'Furniture'), options.furnishings, 'furnishings')}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>{tr('Описание', 'Description')}</legend>
+        <div className="field">
+          <label htmlFor={`${uid}-description`} className="visually-hidden">
+            {tr('Описание', 'Description')}
+          </label>
+          <textarea
+            id={`${uid}-description`}
+            rows={3}
+            maxLength={DESCRIPTION_MAX_LENGTH}
+            value={f.description}
+            onChange={(e) => set('description', e.target.value)}
+            aria-describedby={`${uid}-description-hint`}
+            placeholder={
+              isFlat
+                ? tr('Например: светлая, окна во двор, тихие соседи', 'E.g. bright, windows to the yard, quiet neighbours')
+                : tr('Например: двор с садом, свой гараж, тихая улица', 'E.g. garden yard, own garage, quiet street')
+            }
+          />
+          <small className="field-hint description-hint" id={`${uid}-description-hint`}>
+            <span>
+              {isFlat
+                ? tr(
+                    'Необязательно. Дополнительно опишите квартиру своими словами — модель учитывает текст.',
+                    'Optional. Describe the apartment in your own words — the model reads the text.',
+                  )
+                : tr(
+                    'Необязательно. Дополнительно опишите дом своими словами — модель учитывает текст.',
+                    'Optional. Describe the house in your own words — the model reads the text.',
+                  )}
+            </span>
+            <span className="counter">
+              {f.description.length}/{DESCRIPTION_MAX_LENGTH}
+            </span>
+          </small>
         </div>
       </fieldset>
 

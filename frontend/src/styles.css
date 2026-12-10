@@ -85,7 +85,10 @@ header { margin-bottom: 12px; }
 .form legend { font-weight: 600; padding: 0 4px; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 13px; }
-.field input, .field select { padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; background: var(--input-bg); color: var(--text); }
+.field input, .field select, .field textarea { padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; background: var(--input-bg); color: var(--text); }
+.field textarea { resize: vertical; min-height: 64px; font-family: inherit; line-height: 1.4; }
+.description-hint { display: flex; justify-content: space-between; gap: 12px; }
+.description-hint .counter { flex: none; font-variant-numeric: tabular-nums; }
 .link { background: none; border: none; color: var(--accent); cursor: pointer; padding: 4px 0 12px; font-size: 14px; }
 .primary { width: 100%; padding: 12px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font-size: 16px; cursor: pointer; }
 .primary:disabled { background: var(--primary-disabled); color: var(--primary-disabled-text); cursor: default; }
