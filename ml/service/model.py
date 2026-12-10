@@ -7,7 +7,10 @@ Inference on the ML team's model, without changing it.
 - The price is computed exactly like predict.py: exp(mean of the bundle's models over log(price)),
   the 80% interval from the bundle's interval_log.
 
-The only thing added here is a typical photo count (the model counts photos of a listing; an estimate has none).
+The only thing added here is what the backend needs on top of predict.py:
+- a typical photo count (the model counts photos of a listing; an estimate has none);
+- the explanation: LightGBM SHAP contributions (log scale), grouped into a few human factors and
+  converted to USD so that base_usd + sum(impact_usd) == price_usd.
 """
 from __future__ import annotations
 
@@ -64,6 +67,60 @@ def verify_files(names: tuple[str, ...] | None = None) -> list[str]:
             and (not (ML_DIR / name).exists() or sha256(ML_DIR / name) != digest)]
 
 
+# ───── explanation: model features -> factor keys shown to the user ─────
+
+KEYWORD_FACTORS = {
+    "kw_renovated": "renovation",
+    "kw_no_repair": "renovation",
+    "kw_furnished": "furnishing",
+    "kw_new_building": "new_building",
+    "kw_parking": "parking",
+    "kw_metro": "metro",
+    "kw_urgent": "urgent",
+    "kw_first_line": "first_line",
+}
+FEATURE_FACTORS = {
+    "area_m2": "area",
+    "area_per_room": "area",
+    "rooms": "rooms",
+    "floor": "floor",
+    "total_floors": "floor",
+    "floor_ratio": "floor",
+    "is_first_floor": "floor",
+    "is_last_floor": "floor",
+    "latitude": "location",
+    "longitude": "location",
+    "dist_center_km": "location",
+    "district_any": "district",
+    "city": "district",
+    "is_tashkent": "district",
+    "property_type": "property_type",
+    "desc_len": "listing",
+    "n_images": "listing",
+    **KEYWORD_FACTORS,
+}
+FACTOR_KEYS = sorted(set(FEATURE_FACTORS.values()) | {"land_area"})
+CATEGORICAL = ("property_type", "city", "district_any")
+
+
+def base_feature(transformed_name: str) -> str:
+    """'num__missingindicator_floor' -> 'floor', 'cat__district_any_Юнусабадский район' -> 'district_any'."""
+    name = transformed_name.split("__", 1)[1]
+    if name.startswith("missingindicator_"):
+        return name[len("missingindicator_"):]
+    for c in CATEGORICAL:
+        if name.startswith(c + "_"):
+            return c
+    return name
+
+
+def factor_of(feature: str, property_type: str) -> str:
+    if feature == "land_area_sotka":
+        # apartments never have a plot: that part of the effect belongs to "it is an apartment"
+        return "property_type" if property_type == "apartment" else "land_area"
+    return FEATURE_FACTORS.get(feature, "listing")
+
+
 @dataclass
 class Prediction:
     price_usd: float
@@ -93,15 +150,37 @@ class PriceModel:
         # exactly predict.py: mean over the bundle's models in log scale
         return float(np.mean([m.predict(X) for m in self.models.values()], axis=0)[0])
 
+    def contributions_log(self, X: pd.DataFrame, property_type: str) -> tuple[float, dict[str, float]]:
+        """(bias, {factor: SHAP sum}) in log scale, averaged over the bundle's models like the price."""
+        bias, by_factor = 0.0, {}
+        for pipe in self.models.values():
+            pre, m = pipe.named_steps["pre"], pipe.named_steps["m"]
+            contrib = m.predict(pre.transform(X), pred_contrib=True)[0]
+            bias += contrib[-1] / len(self.models)
+            for name, value in zip(pre.get_feature_names_out(), contrib[:-1]):
+                k = factor_of(base_feature(name), property_type)
+                by_factor[k] = by_factor.get(k, 0.0) + value / len(self.models)
+        return bias, by_factor
+
     def predict(self, listing: dict) -> Prediction:
         X = self.features(listing)
         log_p = self.log_price(X)
+        bias, by_factor = self.contributions_log(X, listing.get("property_type", "apartment"))
+
+        # log-scale contributions -> USD: apply them one by one, biggest first; each factor gets the price change
+        # it causes at that step. The steps add up exactly: base + sum(impacts) = exp(bias + sum(phi)).
+        base = math.exp(bias)
+        cur, contributions = bias, []
+        for k, phi in sorted(by_factor.items(), key=lambda kv: -abs(kv[1])):
+            nxt = cur + phi
+            contributions.append({"feature": k, "impact_usd": math.exp(nxt) - math.exp(cur)})
+            cur = nxt
         price = math.exp(log_p)
         return Prediction(
             price_usd=price,
             low_usd=math.exp(log_p + self.interval["lo"]),
             high_usd=math.exp(log_p + self.interval["hi"]),
-            base_usd=price,  # no explanation yet
-            contributions=[],
+            base_usd=base,
+            contributions=contributions,
             model_version=self.version,
         )
