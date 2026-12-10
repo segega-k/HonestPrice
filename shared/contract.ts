@@ -10,7 +10,7 @@
  * React app (Vite) and the NestJS backend, so it must not import anything.
  */
 
-export const CONTRACT_VERSION = '0.6.0';
+export const CONTRACT_VERSION = '0.8.0';
 
 /** Market: SALE of residential property in Tashkent. All prices are total sale prices in USD. */
 
@@ -91,18 +91,49 @@ export interface LocationInfo {
   lon: number;
   address: string | null; // human-readable address (reverse geocoding)
   district: { code: DistrictCode; name: string } | null; // null = outside Tashkent city
-  nearest_metro: { name: string; distance_m: number; lat: number; lon: number } | null;
+  nearest_metro: NearbyPlace | null;
+  nearest_school: NearbyPlace | null; // data/reference/schools.json (OSM amenity=school)
+  nearest_mall: NearbyPlace | null; // data/reference/malls.json (OSM shop=mall)
+  /** Closest trunk/primary/secondary road (data/reference/roads.geojson), straight-line distance. */
+  nearest_major_road: { name: string | null; road_class: RoadClass; distance_m: number } | null;
   distance_to_center_km: number; // to Amir Temur square
-  /** Data found for the building at this point (OpenStreetMap); used to prefill the form. */
+  /**
+   * Data about the building under the point, used to prefill the form (the user can edit it).
+   * Values are null when the point is not inside a known building or the source has no reliable value.
+   */
   building: {
-    year_built: number | null;
+    year_built: number | null; // 1800..current year
     floors_total: number | null;
+    year_source: BuildingDataSource | null; // where year_built came from
   };
 }
 
 // ───────────────────────── GET /api/v1/geo/lookup?lat=&lon= ─────────────────────────
 
 export type GeoLookupResponse = LocationInfo;
+
+/** age_tashkent = Age Tashkent building age map (Tashkent khokimiyat, age.tashkent.uz); osm = OpenStreetMap tags. */
+export type BuildingDataSource = 'age_tashkent' | 'osm';
+
+// ───────────────────────── GET /api/v1/geo/buildings?x=&y= ─────────────────────────
+// Buildings with a known construction year inside one slippy-map tile at BUILDINGS_TILE_ZOOM
+// (x, y = tile indices). Used for year labels on the map. Buildings without a reliable year are omitted.
+
+export const BUILDINGS_TILE_ZOOM = 17;
+
+export interface BuildingFootprint {
+  year: number; // construction year, 1800..current year
+  floors: number | null;
+  center: [number, number]; // [lat, lon], label position
+  outline: [number, number][]; // outer ring, [lat, lon] pairs
+}
+
+export interface BuildingsTileResponse {
+  z: number;
+  x: number;
+  y: number;
+  buildings: BuildingFootprint[];
+}
 
 // ───────────────────────── GET /api/v1/geo/search?q= ─────────────────────────
 // Address search (forward geocoding) limited to Tashkent. q: 3..200 chars. Max 5 results.
@@ -114,15 +145,49 @@ export interface GeoSearchResult {
 }
 export type GeoSearchResponse = GeoSearchResult[];
 
-// ───────────────────────── GET /api/v1/geo/metro ─────────────────────────
-// All metro stations, for the map layer.
-
-export interface MetroStation {
-  name: string; // Russian name
+/** A place near the selected point; distance is straight-line (haversine), meters. */
+export interface NearbyPlace {
+  name: string;
+  distance_m: number;
   lat: number;
   lon: number;
 }
+
+/** A point for a map layer. */
+export interface MapPoint {
+  name: string; // Russian name when available
+  lat: number;
+  lon: number;
+}
+
+// ───────────────────────── GET /api/v1/geo/metro ─────────────────────────
+// All metro stations, for the map layer.
+
+export type MetroStation = MapPoint;
 export type MetroStationsResponse = MetroStation[];
+
+// ───────────────────────── GET /api/v1/geo/pois?kind= ─────────────────────────
+// All schools or shopping malls, for the optional map layers.
+
+export const POI_KINDS = ['school', 'mall'] as const;
+export type PoiKind = (typeof POI_KINDS)[number];
+export type PoisResponse = MapPoint[];
+
+// ───────────────────────── GET /api/v1/geo/roads ─────────────────────────
+// Major roads of Tashkent for the «Дороги» map mode (served gzip-compressed, ~1.5 MB raw).
+// Road class from OpenStreetMap; this is the road network, NOT measured traffic.
+
+export const ROAD_CLASSES = ['motorway', 'trunk', 'primary', 'secondary'] as const;
+export type RoadClass = (typeof ROAD_CLASSES)[number];
+
+export interface RoadsResponse {
+  type: 'FeatureCollection';
+  features: {
+    type: 'Feature';
+    properties: { road_class: RoadClass; name: string | null };
+    geometry: { type: 'LineString'; coordinates: [number, number][] }; // [lon, lat]
+  }[];
+}
 
 // ───────────────────────── GET /api/v1/geo/districts ─────────────────────────
 // District boundaries as a GeoJSON FeatureCollection (MultiPolygon geometries,
