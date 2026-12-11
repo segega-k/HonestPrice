@@ -33,20 +33,33 @@ any of them changes. The backend writes the form answers and distances into the 
 
 ## Run locally
 
-Requirements: Node.js 22, Python 3.12.
+Requirements: Node.js 22+, Python 3.12+ (also checked on Node.js 24 and Python 3.14).
+macOS only: `brew install libomp` — LightGBM needs it, without it the ML service fails to start with
+`Library not loaded: @rpath/libomp.dylib`.
 
 ```bash
 npm install && npm run install:all                 # JS dependencies
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local        # optional: Yandex Maps key
-
-cd ml && python -m venv .venv && .venv/Scripts/activate   # Linux/macOS: source .venv/bin/activate
-pip install -r service/requirements-dev.txt
-uvicorn service.app:app --port 8000                 # ML service, keep it running
-cd .. && npm run dev                                # backend :3000 + website :5173
 ```
 
-Open http://localhost:5173. Health: http://localhost:3000/api/v1/health.
+Terminal 1 — ML service (keep it running):
+
+```bash
+cd ml && python3 -m venv .venv
+source .venv/bin/activate                           # Windows: .venv\Scripts\activate
+pip install -r service/requirements-dev.txt
+uvicorn service.app:app --port 8000
+```
+
+Terminal 2 — backend :3000 + website :5173:
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5173. Health: http://localhost:3000/api/v1/health — `"ml":{"status":"ok"}` means the ML
+service is reachable.
 
 Tests: `npm run typecheck`, `npm test` (backend unit + e2e), `cd ml && python -m pytest service`.
 
