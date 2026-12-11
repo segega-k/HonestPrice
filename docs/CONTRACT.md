@@ -1,9 +1,10 @@
-# HonestPrice contract v0.11
+# HonestPrice contract v0.12
 
 **Market: sale and purchase of residential property in Tashkent.** All prices are for the whole property, in USD.
 
 | Version | Changes |
 |---|---|
+| v0.12 | model choice: `model: 'v1' \| 'v2'` in the estimate request; model v2 (district baseline, `ml/v2`); `model_id` and `explanation.base_scope` in the response |
 | v0.11 | the ML team's model is integrated (`ml/`): `ModelFeatures` = listing columns; everything else from the form and all distances go into the `description` text; "Description" field in the form; explanation factors `FACTOR_KEYS`; house area up to 2000 m² |
 | v0.10 | hospitals layer and nearest hospital (`nearest_hospital`, `/geo/pois?kind=hospital`) |
 | v0.9 | markets layer and nearest market (`nearest_market`, `/geo/pois?kind=market`); more shopping malls |
@@ -56,6 +57,7 @@ The form starts with the "Apartment / House" switch. Required fields, renovation
 | Bathrooms | `bathrooms_count` | 1–5 | no | all |
 | Balcony | `balcony` | none / balcony / loggia | no | apartment |
 | Offered price | `offered_price` | amount + USD/UZS | no | all (not a model input, used for the verdict) |
+| Pricing model | `model` | `v1` (default) / `v2` | no | all (which model estimates; the website remembers the choice) |
 
 Rules (violation → `400`):
 - studio = 1 room, euro-2 = 2, euro-3 = 3, euro-4 = 4 (the UI sets the room count itself);
@@ -98,8 +100,8 @@ Everything the backend filled in itself is listed in `derived_fields` (possible 
 `/estimate` response:
 - `estimate`: `price_usd`, `price_uzs`, `price_per_m2_usd`, `low_usd`, `high_usd`;
 - `offer_check` (if an offered price was sent): `offered_usd`, `diff_usd`, `diff_percent`, `verdict` — `below_market` (below `low_usd`) / `fair` / `above_market` (above `high_usd`);
-- `explanation`: `base_usd` and `factors[]` (`feature`, `label`, `value`, `impact_usd`);
-- `location`, `derived_fields`, `model_version`, `currency_rate`.
+- `explanation`: `base_usd`, `base_scope` (`market` — the average over all listings, v1; `district` — the typical price of such a property in its district, v2) and `factors[]` (`feature`, `label`, `value`, `impact_usd`);
+- `location`, `derived_fields`, `model_id`, `model_version`, `currency_rate`.
 
 Map modes (frontend only, nothing is sent to the backend or the model): "Standard" (OSM), "Roads" — live traffic from Yandex Maps on a Yandex map (JavaScript API 2.1; needs `VITE_YANDEX_MAPS_API_KEY`, without it the map is greyed out with a notice), "Building years" (Age Tashkent). Average congestion by time of day around a building is not available: the Yandex API gives only rendered traffic and the city-wide score.
 
@@ -111,9 +113,19 @@ The model was built by the ML team: LightGBM trained on 3291 sale listings from 
 
 `ml/service` is an HTTP wrapper (FastAPI) around the model; its address is the backend's `ML_SERVICE_URL` (default `http://localhost:8000`):
 
-- `POST /predict` — body `ModelFeatures`, response `Prediction`;
-- `GET /health` — `{ "status": "ok", "model_version": "LightGBM sale · 246d7da5", "model_sha256": "…" }`;
+- `POST /predict?model=v1|v2` — body `ModelFeatures`, response `Prediction` (default `v1`);
+- `GET /health` — `{ "status": "ok", "model_version": "LightGBM sale · 246d7da5", "model_sha256": "…", "models": { "v1": …, "v2": … } }`;
+- `GET /models` — `[{ id, version, median_error_pct: { apartment, house } }]`;
 - `GET /model` — the ML team's `metrics.json` (model comparison, accuracy by type).
+
+Two models share the same input (`ModelFeatures`) and output (`Prediction`):
+
+| `model` | What it is | Base of the explanation |
+|---|---|---|
+| `v1` | the ML team's LightGBM, `ml/models/model_sale.joblib`, unchanged | average over all listings (`base_scope: market`) |
+| `v2` | ensemble: ½ · log(v1) + ½ · log(district model — the district's typical price × LightGBM correction, `ml/v2/models/model_sale_v2.joblib`); trained on the same unchanged dataset | typical price of such a property in its district (`base_scope: district`); the district is not repeated as a factor |
+
+Comparison and how v2 works: [`docs/ml/MODEL_VERSIONS.md`](ml/MODEL_VERSIONS.md).
 
 ### What the model gets
 
@@ -157,7 +169,7 @@ Example `ModelFeatures`:
 ```json
 { "price_usd": 89137, "low_usd": 67763, "high_usd": 117857, "base_usd": 96638,
   "contributions": [{ "feature": "location", "impact_usd": 13925 }, { "feature": "area", "impact_usd": -10495 }],
-  "model_version": "LightGBM sale · 246d7da5" }
+  "model_version": "LightGBM sale · 246d7da5", "model_id": "v1", "base_scope": "market" }
 ```
 
 - The price is computed as in `ml/predict.py`: `exp` of the model's prediction of log(price); `low_usd`/`high_usd` — the 80% interval from cross-validation errors.

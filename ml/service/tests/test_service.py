@@ -87,3 +87,47 @@ def test_factor_keys_match_the_contract():
     ts = (ML_DIR.parent / "shared" / "contract.ts").read_text(encoding="utf-8")
     block = ts[ts.index("export const FACTOR_KEYS = [") : ts.index("] as const;", ts.index("export const FACTOR_KEYS"))]
     assert sorted(re.findall(r"'(\w+)'", block)) == sorted(FACTOR_KEYS)
+
+
+# ───── model v2 ─────
+
+def test_v2_files_untouched():
+    from service.model_v2 import SUMS_V2_PATH
+    assert "v2/models/model_sale_v2.joblib" in pinned_hashes(SUMS_V2_PATH)
+    assert verify_files(None, SUMS_V2_PATH) == []
+
+
+@pytest.mark.parametrize("listing", [FLAT, HOUSE])
+def test_v2_explanation_starts_from_the_district_and_adds_up(listing):
+    r = client.post("/predict?model=v2", json=listing).json()
+    assert r["model_id"] == "v2" and r["base_scope"] == "district"
+    assert 0 < r["low_usd"] <= r["price_usd"] <= r["high_usd"]
+    total = r["base_usd"] + sum(c["impact_usd"] for c in r["contributions"])
+    assert total == pytest.approx(r["price_usd"], rel=1e-9)
+    features = {c["feature"] for c in r["contributions"]}
+    assert features <= set(FACTOR_KEYS)
+    assert "district" not in features and "urgent" not in features  # the district is the base; no «urgent»
+
+
+def test_v2_price_is_the_ensemble_of_v1_and_the_district_model():
+    import joblib
+    from v2.features import build_features_v2
+
+    b = joblib.load(ML_DIR / "v2" / "models" / "model_sale_v2.joblib")
+    X, base = build_features_v2(pd.DataFrame([FLAT]), b["baseline"], b["categories"])
+    X["n_images"] = float(TYPICAL_PHOTOS["apartment"])
+    log_district = base.iloc[0] + b["model"].predict(X)[0]
+    log_v1 = math.log(client.post("/predict?model=v1", json=FLAT).json()["price_usd"])
+    w = b["ensemble"]["weight_v1"]
+    expected = math.exp(w * log_v1 + (1 - w) * log_district)
+    assert client.post("/predict?model=v2", json=FLAT).json()["price_usd"] == pytest.approx(expected, rel=1e-9)
+
+
+def test_v1_is_the_default_and_unknown_models_are_rejected():
+    assert client.post("/predict", json=FLAT).json()["model_id"] == "v1"
+    assert client.post("/predict?model=v3", json=FLAT).status_code == 422
+
+
+def test_models_list():
+    ids = [m["id"] for m in client.get("/models").json()]
+    assert ids == ["v1", "v2"]

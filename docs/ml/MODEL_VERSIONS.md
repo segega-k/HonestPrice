@@ -2,7 +2,7 @@
 
 All numbers come from the ML team's report [`ml/metrics.json`](../../ml/metrics.json) (5-fold cross-validation on 3209 sale listings after cleaning).
 
-This page only describes the path taken: the project holds one model — the final LightGBM (`ml/models/model_sale.joblib`, SHA-256 `246d7da5…`); the intermediate candidates were not saved and are not part of the project.
+Steps 1–4 below describe the ML team's path to v1 (`ml/models/model_sale.joblib`, SHA-256 `246d7da5…`); the intermediate candidates were not saved and are not part of the project. Model v2 is described further down.
 
 ## Versions
 
@@ -49,6 +49,54 @@ The website estimates apartments and houses; the model knows plots too, but with
 | Floors in the building | 2.2% |
 | Tashkent / not Tashkent | 1.9% |
 | Number of photos | 1.4% |
+
+## Model v2 — v1 + district model ensemble (`ml/v2`)
+
+v2 averages two models that make different mistakes:
+
+```
+log(price v2) = ½ · log(v1) + ½ · log(district model)
+```
+
+- **v1** — the ML team's LightGBM, used exactly as delivered (`ml/models/model_sale.joblib`).
+- **District model** — starts from the typical price of an apartment / a house in the district and corrects it:
+  - the base is the district's typical price, **not** "price per m² × area": the model learns how the price grows
+    with the area and that a square metre gets cheaper in big flats (same flat in Yashnobod: 40 m² → $1,610/m²,
+    120 m² → $1,147/m²);
+  - the distance to the center is **local** — relative to the district's typical distance; the district itself
+    already carries its share of it;
+  - district medians are shrunk to the city / dataset for districts with few listings (weight n / (n + 30));
+  - no "urgent" feature; cleaner keyword patterns with a fixed direction (renovation, furniture, parking, metro,
+    first line can only raise the price, «без ремонта / коробка» only lower it).
+
+Why an ensemble: each single LightGBM variant we tried (district baseline, nearest-neighbour price features,
+stronger regularisation, separate models per property type) landed at the same ~12.2% on this data; the
+average of v1 and the district model is the only change that beat v1 on **both** checks below. Averaging
+different models is a standard way to cut the error on small tabular datasets.
+
+Two checks, the same for every model:
+- **random CV** — the ML team's 5 folds (v1 reproduces their numbers exactly);
+- **spatial CV** — 5 folds over ~1.5 km map cells, so the listings next to a test one are never in training
+  (random folds can flatter models that learn from neighbours).
+
+| | v1 | district model | **v2 (ensemble)** |
+|---|---|---|---|
+| Random CV: median error | 12.2% | 12.2% | **11.9%** |
+| Random CV: MAPE | 20.4% | 20.8% | **20.2%** |
+| Random CV: mean error | $30,100 | $30,378 | **$29,837** |
+| Random CV: apartments / houses | 10.5% / 22.7% | 10.4% / 22.7% | **10.4% / 21.9%** |
+| Spatial CV: median error | 13.2% | 13.3% | **12.8%** |
+| Spatial CV: MAPE | 22.0% | 22.0% | **21.6%** |
+| Spatial CV: mean error | $31,844 | $31,487 | **$31,012** |
+| Spatial CV: apartments / houses | 11.5% / 25.0% | 11.7% / 22.9% | **11.3% / 23.6%** |
+
+The gain is modest (−0.3…−0.4 pp median error, −$300…−$800 mean error) but consistent. The real limit is the
+data: ~3,200 listings, 506 houses; more listings would help far more than another algorithm.
+
+The explanation is the same ½ / ½ mix of both models' SHAP contributions, so it adds up exactly to the price;
+it starts from "the typical price of such a property in this district". Trained by `ml/v2/train_v2.py` on the
+**unchanged dataset** (SHA-256 `13b36a35…`, read-only, checked before and after). Report:
+[`ml/v2/metrics_v2.json`](../../ml/v2/metrics_v2.json); v2 files are pinned in `ml/v2/MODEL_SHA256SUMS`.
 
 ## Next versions (the ML team's plan)
 

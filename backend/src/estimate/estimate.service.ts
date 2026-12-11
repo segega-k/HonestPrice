@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   CONTRACT_VERSION,
+  DEFAULT_MODEL,
   LAYOUT_ROOMS,
   type EstimateResponse,
   type Factor,
@@ -71,7 +72,7 @@ export class EstimateService {
       description: listingText(facts),
     };
 
-    const p = await this.ml.predict(features);
+    const p = await this.ml.predict(features, req.model ?? DEFAULT_MODEL);
 
     // ── offered price check ──
     let offer_check: EstimateResponse['offer_check'] = null;
@@ -112,6 +113,7 @@ export class EstimateService {
 
     return {
       contract_version: CONTRACT_VERSION,
+      model_id: p.model_id,
       model_version: p.model_version,
       currency_rate: rate,
       estimate: {
@@ -122,7 +124,7 @@ export class EstimateService {
         high_usd: round(p.high_usd),
       },
       offer_check,
-      explanation: { base_usd: round(p.base_usd), factors },
+      explanation: { base_usd: round(p.base_usd), base_scope: p.base_scope, factors },
       location: {
         ...location,
         building: {

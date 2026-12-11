@@ -10,7 +10,16 @@
  * React app (Vite) and the NestJS backend, so it must not import anything.
  */
 
-export const CONTRACT_VERSION = '0.11.0';
+export const CONTRACT_VERSION = '0.12.0';
+
+/**
+ * Price models the user can choose (ml/service):
+ * - v1: the ML team's LightGBM (ml/models, unchanged) — starts from the average over all listings;
+ * - v2: the district's typical price for this property type, corrected by LightGBM (ml/v2).
+ */
+export const MODEL_IDS = ['v1', 'v2'] as const;
+export type ModelId = (typeof MODEL_IDS)[number];
+export const DEFAULT_MODEL: ModelId = 'v1';
 
 /** Market: SALE of residential property in Tashkent. All prices are total sale prices in USD. */
 
@@ -260,6 +269,9 @@ export interface EstimateRequest {
 
   /** Optional: the price the user was offered, to check it against the market. */
   offered_price?: { amount: number; currency: Currency } | null;
+
+  /** Which price model to use; DEFAULT_MODEL when omitted. */
+  model?: ModelId | null;
 }
 
 export const DESCRIPTION_MAX_LENGTH = 2000;
@@ -279,6 +291,7 @@ export interface Factor {
 
 export interface EstimateResponse {
   contract_version: string;
+  model_id: ModelId;
   model_version: string;
   currency_rate: { usd_uzs: number; date: string; source: 'cbu' | 'fallback' };
 
@@ -300,7 +313,9 @@ export interface EstimateResponse {
 
   /** base_usd + sum(factors.impact_usd) == estimate.price_usd (± rounding). */
   explanation: {
-    base_usd: number; // average price over the training set
+    base_usd: number; // the starting price: see base_scope
+    /** market = average over all listings (v1); district = typical price of such a property in its district (v2). */
+    base_scope: 'market' | 'district';
     factors: Factor[]; // sorted by |impact_usd| desc
   };
 
@@ -318,7 +333,8 @@ export interface ApiError {
 }
 
 // ───────────────────────── Backend → ML service ─────────────────────────
-// POST {ML_SERVICE_URL}/predict   body: ModelFeatures   response: Prediction
+// POST {ML_SERVICE_URL}/predict?model=v1|v2   body: ModelFeatures   response: Prediction
+// GET  {ML_SERVICE_URL}/models    response: [{ id, version, median_error_pct: { apartment, house } }]
 // GET  {ML_SERVICE_URL}/health    response: { status: 'ok', model_version: string, model_sha256: string }
 // GET  {ML_SERVICE_URL}/model     response: the ML team's metrics.json (model comparison, accuracy)
 // Service: ml/service (FastAPI) around the ML team's model. Description: docs/CONTRACT.md §4.
@@ -371,4 +387,6 @@ export interface Prediction {
   base_usd: number; // model's average (SHAP bias); base_usd + sum(contributions) == price_usd
   contributions: { feature: FactorKey; impact_usd: number }[];
   model_version: string; // e.g. "LightGBM sale · 246d7da5" (start of the model file's SHA-256)
+  model_id: ModelId;
+  base_scope: 'market' | 'district';
 }

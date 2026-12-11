@@ -147,3 +147,51 @@ describe('listing text for the model', () => {
     expect(listingText(facts({ description: 'Срочно! Вид на горы.' })).startsWith('Срочно! Вид на горы.\n')).toBe(true);
   });
 });
+
+describe('listing text for model v2 (ml/v2/features.py TEXT_FLAGS_V2)', () => {
+  /** TEXT_FLAGS_V2 from the Python source: "key": r"..." r"..." (implicit concatenation). */
+  const v2Flags = (): Record<string, RegExp> => {
+    const src = readFileSync(join(__dirname, '../../../ml/v2/features.py'), 'utf-8');
+    const start = src.indexOf('TEXT_FLAGS_V2 = {');
+    const block = src.slice(start, src.indexOf('\n}', start));
+    const flags: Record<string, RegExp> = {};
+    for (const m of block.matchAll(/"(\w+)":\s*((?:r"[^"]*"\s*)+)/g)) {
+      const pattern = [...m[2].matchAll(/r"([^"]*)"/g)].map((p) => p[1]).join('');
+      // Python's \w matches any Unicode letter, JavaScript's only ASCII: use the Unicode class
+      flags[m[1]] = new RegExp(pattern.replace(/\\w/g, '[\\p{L}\\p{N}_]'), 'u');
+    }
+    return flags;
+  };
+  const flagsV2 = (text: string) =>
+    Object.entries(v2Flags())
+      .filter(([, re]) => re.test(text.toLowerCase()))
+      .map(([k]) => k);
+
+  it('reads the seven v2 flags (no «urgent»)', () => {
+    expect(Object.keys(v2Flags()).sort()).toEqual(
+      ['first_line', 'furnished', 'metro', 'new_building', 'no_repair', 'parking', 'renovated'].sort(),
+    );
+  });
+
+  it('positive answers switch the v2 flags on', () => {
+    const text = listingText(
+      facts({ renovation: 'cosmetic', furnishing: 'partial', has_parking: true }, { isNewBuilding: true }),
+    );
+    expect(flagsV2(text).sort()).toEqual(['furnished', 'metro', 'new_building', 'parking', 'renovated']);
+  });
+
+  it('negative answers do not, and «без ремонта» is not counted as a renovation', () => {
+    const text = listingText(
+      facts(
+        { renovation: 'needs_repair', furnishing: 'none', has_parking: false, has_elevator: false },
+        { isNewBuilding: false },
+      ),
+    );
+    expect(flagsV2(text).sort()).toEqual(['metro', 'no_repair']);
+    const house = listingText(
+      facts({ property_type: 'house', floor: null, is_first_line: false, furnishing: 'none' }, { isNewBuilding: null }),
+    );
+    expect(flagsV2(house)).not.toContain('first_line');
+    expect(flagsV2(house)).not.toContain('new_building');
+  });
+});

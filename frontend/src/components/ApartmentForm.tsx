@@ -4,6 +4,8 @@ import {
   type EstimateRequest,
   type LatLon,
   type Layout,
+  MODEL_IDS,
+  type ModelId,
   type Option,
   type OptionsResponse,
   type PropertyType,
@@ -38,6 +40,8 @@ export interface FormState {
   description: string;
   offered_amount: string;
   offered_currency: Currency;
+  /** Price model (remembered in the browser). */
+  model: ModelId;
 }
 
 export const EMPTY_FORM: FormState = {
@@ -64,6 +68,47 @@ export const EMPTY_FORM: FormState = {
   description: '',
   offered_amount: '',
   offered_currency: 'USD',
+  model: savedModel(),
+};
+
+const MODEL_KEY = 'honestprice.model';
+
+/** The model chosen last time; v2 (district baseline) when nothing was chosen yet. */
+function savedModel(): ModelId {
+  try {
+    const m = localStorage.getItem(MODEL_KEY);
+    if ((MODEL_IDS as readonly string[]).includes(m ?? '')) return m as ModelId;
+  } catch {
+    /* storage unavailable */
+  }
+  return 'v2';
+}
+
+function saveModel(m: ModelId) {
+  try {
+    localStorage.setItem(MODEL_KEY, m);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** What each model does, and its cross-validated median error (ml/metrics.json, ml/v2/metrics_v2.json). */
+/** Plain-language names and one-line descriptions of the pricing models (v1 / v2). */
+const MODEL_INFO: Record<ModelId, { name: [string, string]; hint: [string, string] }> = {
+  v1: {
+    name: ['Рыночная', 'Market'],
+    hint: [
+      'Сравнивает ваше жильё со всеми объявлениями о продаже и показывает, насколько оно дороже или дешевле среднего по рынку.',
+      'Compares your property with all sale listings and shows how much more or less it is worth than the market average.',
+    ],
+  },
+  v2: {
+    name: ['Районная', 'Neighbourhood'],
+    hint: [
+      'Сначала смотрит, сколько обычно стоит такое жильё в вашем районе, а затем уточняет цену по его особенностям — обычно чуть точнее.',
+      'First looks at what such a property usually costs in your area, then adjusts the price for its features — usually a bit more accurate.',
+    ],
+  },
 };
 
 
@@ -99,6 +144,7 @@ export function toRequest(f: FormState, location: LatLon): EstimateRequest {
     is_first_line: isFlat ? null : bool(f.is_first_line),
     description: f.description.trim() || null,
     offered_price: offered ? { amount: offered, currency: f.offered_currency } : null,
+    model: f.model,
   };
 }
 
@@ -441,6 +487,28 @@ export function ApartmentForm({
             </select>
           </div>
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>{tr('Модель оценки', 'Pricing model')}</legend>
+        <div className="segmented model-switch" role="radiogroup" aria-label={tr('Модель оценки', 'Pricing model')}>
+          {MODEL_IDS.map((m) => (
+            <button
+              type="button"
+              key={m}
+              role="radio"
+              aria-checked={f.model === m}
+              className={f.model === m ? 'on' : ''}
+              onClick={() => {
+                saveModel(m);
+                set('model', m);
+              }}
+            >
+              {tr(...MODEL_INFO[m].name)}
+            </button>
+          ))}
+        </div>
+        <small className="field-hint">{tr(...MODEL_INFO[f.model].hint)}</small>
       </fieldset>
 
       <button

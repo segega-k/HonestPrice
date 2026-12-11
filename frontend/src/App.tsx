@@ -185,9 +185,10 @@ export function App() {
 
   /** «Сбросить»: an empty form (the point on the map stays). */
   const resetForm = () => {
-    formRef.current = EMPTY_FORM;
+    const fresh = { ...EMPTY_FORM, model: formRef.current.model }; // the chosen pricing model stays
+    formRef.current = fresh;
     autoRef.current = {};
-    setForm(EMPTY_FORM);
+    setForm(fresh);
     setAuto({});
     setFormKey((k) => k + 1);
   };

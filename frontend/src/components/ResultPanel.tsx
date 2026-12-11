@@ -1,7 +1,7 @@
 import type { EstimateResponse, Factor, Verdict } from '@contract';
 import { useEffect, useRef, useState } from 'react';
 import { fieldLabel, fmtDec, usd, uzsShort } from '../format';
-import { locale, tr, translateValue } from '../i18n';
+import { locale, optionLabel, tr, translateValue } from '../i18n';
 
 const VERDICT: Record<Verdict, { text: [ru: string, en: string]; cls: string }> = {
   below_market: { text: ['Ниже рынка', 'Below market'], cls: 'good' },
@@ -113,6 +113,8 @@ export function ResultPanel({ result, animate: wantAnimate = true }: Props) {
   const k = estimate.price_usd ? price / estimate.price_usd : 1;
   const maxImpact = Math.max(1, ...factors.map((f) => Math.abs(f.impact_usd)));
   const rateDate = new Date(result.currency_rate.date);
+  const district = result.location.district;
+  const districtName = district ? optionLabel('districts', district.code, district.name) : '';
 
   return (
     <section className="result" aria-labelledby="result-title" aria-busy={!done}>
@@ -122,7 +124,11 @@ export function ResultPanel({ result, animate: wantAnimate = true }: Props) {
 
       <div className="price">
         <div className="muted small">
-          {done ? tr('Рыночная стоимость', 'Market value') : tr('Средняя цена по рынку…', 'Average market price…')}
+          {done
+            ? tr('Рыночная стоимость', 'Market value')
+            : explanation.base_scope === 'district'
+              ? tr('Типичная цена в районе…', 'Typical price in the district…')
+              : tr('Средняя цена по рынку…', 'Average market price…')}
         </div>
         <div className="price-main">{usd(price)}</div>
         <div className="price-sub">≈ {uzsShort(estimate.price_uzs * k)}</div>
@@ -154,8 +160,18 @@ export function ResultPanel({ result, animate: wantAnimate = true }: Props) {
 
       <h3>{tr('Почему такая цена', 'Why this price')}</h3>
       <p className="muted">
-        {tr('Средняя цена по рынку', 'Average market price')} — {usd(base)}.{' '}
-        {tr('Каждый параметр сдвигает её вверх или вниз:', 'Each parameter moves it up or down:')}
+        {explanation.base_scope === 'district' && district ? (
+          <>
+            {tr('Типичная цена такого жилья в районе', 'Typical price of such a property in')}{' '}
+            {tr(`«${districtName}»`, districtName)} — {usd(base)}.{' '}
+            {tr('Чем этот объект отличается от типичного:', 'How this one differs from the typical one:')}
+          </>
+        ) : (
+          <>
+            {tr('Средняя цена по рынку', 'Average market price')} — {usd(base)}.{' '}
+            {tr('Каждый параметр сдвигает её вверх или вниз:', 'Each parameter moves it up or down:')}
+          </>
+        )}
       </p>
       <ul className={animate ? 'factors animated' : 'factors'}>
         {factors.map((f, i) => (

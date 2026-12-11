@@ -1,0 +1,6 @@
+# SHA-256 of model v2 (trained by ml/v2/train_v2.py on the unchanged ml/data/all_listings.csv).
+# features.py defines the pickled baseline class: changing it changes the model. Paths are relative to ml/.
+c713beb36314913b8041e9146040db7d95cde7c4cf6a4ce51dd20a80633969e9  v2/models/model_sale_v2.joblib
+cd0e38368af6d519fa213b27ab6841b5f37d27e18a481b08dddbd945ef7392ac  v2/models/cv_predictions_sale_v2.csv
+d7518fe129979538118fe6ba410c3350542e7973eae74f3ff385c6edde062bba  v2/metrics_v2.json
+70572c671041ec80b22f2a0e956cfb8231fe46319a238c8dd417817218184b3b  v2/features.py

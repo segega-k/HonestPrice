@@ -10,6 +10,8 @@ const valid = () => ({
     { feature: 'renovation', impact_usd: 4500 },
   ],
   model_version: 'test-1',
+  model_id: 'v1',
+  base_scope: 'market',
 });
 
 describe('validatePrediction', () => {
@@ -53,5 +55,7 @@ describe('validatePrediction', () => {
   it('rejects missing contributions or model_version', () => {
     expect(validatePrediction({ ...valid(), contributions: undefined })).toMatch(/contributions/);
     expect(validatePrediction({ ...valid(), model_version: undefined })).toMatch(/model_version/);
+    expect(validatePrediction({ ...valid(), model_id: 'v9' })).toMatch(/model_id/);
+    expect(validatePrediction({ ...valid(), base_scope: 'galaxy' })).toMatch(/base_scope/);
   });
 });

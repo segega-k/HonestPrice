@@ -360,6 +360,9 @@ header { margin-bottom: 12px; }
   background: var(--card); color: var(--text); box-shadow: var(--shadow); font-size: 15px; line-height: 1.45;
 }
 
+/* ── pricing model switch (above the submit button) ── */
+.segmented.model-switch { margin: 8px 0 4px; }
+.segmented.model-switch button { font-size: 13px; padding: 7px 6px; }
 /* the search input and the history button share one height */
 .search input { height: 42px; }
 

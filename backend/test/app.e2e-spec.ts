@@ -17,6 +17,8 @@ const PREDICTION: Prediction = {
   base_usd: 65000,
   contributions: [{ feature: 'district', impact_usd: 13000 }],
   model_version: 'fake-1',
+  model_id: 'v1',
+  base_scope: 'market',
 };
 
 const BUILDING: BuildingFootprint = {
@@ -252,10 +254,11 @@ describe('HonestPrice API (e2e)', () => {
       const res = await request(app.getHttpServer()).post('/api/v1/estimate').send(estimateBody()).expect(200);
       expect(res.body).toMatchObject({
         contract_version: CONTRACT_VERSION,
+        model_id: 'v1',
         model_version: 'fake-1',
         estimate: { price_usd: 78000, price_uzs: 975_000_000, low_usd: 71000, high_usd: 85000 },
         offer_check: { offered_usd: 90000, verdict: 'above_market' },
-        explanation: { base_usd: 65000, factors: [{ feature: 'district', impact_usd: 13000 }] },
+        explanation: { base_usd: 65000, base_scope: 'market', factors: [{ feature: 'district', impact_usd: 13000 }] },
         location: { district: { code: 'yunusabad' } },
         derived_fields: ['year_built', 'is_new_building'],
       });
@@ -280,6 +283,12 @@ describe('HonestPrice API (e2e)', () => {
         .post('/api/v1/estimate')
         .send({ ...estimateBody(), description: 'x'.repeat(2001) })
         .expect(400);
+    });
+
+    it('passes the chosen model to the ML service and rejects unknown ones', async () => {
+      await request(app.getHttpServer()).post('/api/v1/estimate').send({ ...estimateBody(), model: 'v2' }).expect(200);
+      expect((f.ml.predict.mock.calls.at(-1) as unknown[])[1]).toBe('v2');
+      await request(app.getHttpServer()).post('/api/v1/estimate').send({ ...estimateBody(), model: 'v9' }).expect(400);
     });
 
     it('returns 400 for an invalid body', async () => {
